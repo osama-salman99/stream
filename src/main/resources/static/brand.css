@@ -1,0 +1,3 @@
+/* Stream's colour, the same one its icons use. */
+:root { --brand: #3FD9CB; --brand-ink: #3FD9CB; --brand-deep: #0A3F3E; --stream: #3FD9CB; --stream-ink: #3FD9CB; }
+@media (prefers-color-scheme: light) { :root { --brand-ink: #0F7A73; --stream-ink: #0F7A73; } }

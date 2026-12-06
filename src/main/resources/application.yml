@@ -1,0 +1,68 @@
+spring:
+  application:
+    name: stream
+  datasource:
+    # The VPS's PostgreSQL, which both running copies share during a release.
+    # The password comes from the environment (STREAM_DB_PASSWORD).
+    url: jdbc:postgresql://localhost:5432/stream
+    username: stream
+    password: ${STREAM_DB_PASSWORD:}
+    hikari:
+      # Kept small: several apps can share one PostgreSQL server's connections.
+      maximum-pool-size: 3
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  servlet:
+    multipart:
+      # Nothing here arrives as a form: videos come in as raw slices (UploadController).
+      max-file-size: 1MB
+      max-request-size: 1MB
+  web:
+    error:
+      # Lets the page show why something was refused ("Not enough room on the server.").
+      # Spring Boot 4 moved this from server.error and ignores the old name.
+      include-message: always
+
+server:
+  port: 8330
+  address: 127.0.0.1
+  # Caddy terminates TLS; honour X-Forwarded-* so redirects use the external https host.
+  forward-headers-strategy: framework
+
+management:
+  server:
+    # Actuator on its own 127.0.0.1-only port, never proxied. The deployer polls it to decide
+    # rollback; on the main port the SSO wall's 302 would read as healthy.
+    port: 8331
+    address: 127.0.0.1
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+logging:
+  level:
+    work.osmosis.stream: INFO
+
+stream:
+  # Everything kept outside the database: /opt/stream/data on the VPS, shared by both copies.
+  #   videos/   the library itself (a file copied in here by hand shows up on the page by itself)
+  #   posters/  one still picture per video, made with ffmpeg
+  #   parts/    videos still arriving from the page, slice by slice
+  #   app/      the Android TV app's installer (stream-tv.apk) and its version (app.json)
+  data-dir: ./data
+  # How much room must stay free on the disk after a video has arrived.
+  keep-free: 2GB
+  # The tools that read a video's length and make its poster. Without them videos still play.
+  ffprobe: ffprobe
+  ffmpeg: ffmpeg
+
+osmosis:
+  auth:
+    # The privilege prefix. stream:view looks and plays, stream:watch remembers how far a video was
+    # watched (the TV's own account, tv, holds just these two), stream:edit adds, renames and deletes.
+    service: stream
+    app-name: Stream
+    public-paths: /favicon.svg,/manifest.json,/icon-192.png,/icon-512.png,/icon-maskable-512.png,/startup-dark.png

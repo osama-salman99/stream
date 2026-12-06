@@ -1,0 +1,97 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One build of this repo at a time: each takes the next release number, so two at once could take the same.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: [self-hosted, vps]
+    steps:
+      - uses: actions/checkout@v7
+
+      # The release number is the highest existing release + 1, so the numbers have no gaps: a build
+      # that fails or is deleted does not use one up.
+      - name: Pick the release number
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Stop on a failed tag lookup (it once labelled a release "v1"); retry twice first.
+          for try in 1 2 3; do
+            refs=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v" --paginate -q '.[].ref') && break
+            [ "$try" = 3 ] && { echo "::error::could not read the release tags"; exit 1; }
+            sleep $((try * 5))
+          done
+          last=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/v\([0-9][0-9]*\)-.*#\1#p' | sort -n | tail -1)
+          echo "RELEASE_NUMBER=$(( ${last:-0} + 1 ))" >> "$GITHUB_ENV"
+
+      # The two libraries are fetched over https. While one is still private, a deploy key for it
+      # (secret AUTH_CORE_DEPLOY_KEY or VERSION_CORE_DEPLOY_KEY) fetches it over ssh instead.
+      - name: Fetch submodules
+        env:
+          AUTH_CORE_DEPLOY_KEY: ${{ secrets.AUTH_CORE_DEPLOY_KEY }}
+          VERSION_CORE_DEPLOY_KEY: ${{ secrets.VERSION_CORE_DEPLOY_KEY }}
+        run: |
+          git submodule init
+          keys=$(mktemp -d)
+          for lib in auth-core version-core; do
+            var=$(echo "$lib" | tr 'a-z-' 'A-Z_')_DEPLOY_KEY
+            key=${!var}
+            if [ -n "$key" ]; then
+              printf '%s\n' "$key" > "$keys/$lib"
+              chmod 600 "$keys/$lib"
+              git config "submodule.$lib.url" "git@github.com:$GITHUB_REPOSITORY_OWNER/$lib"
+              GIT_SSH_COMMAND="ssh -i $keys/$lib -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
+                git submodule update --recursive "$lib"
+            else
+              git submodule update --recursive "$lib"
+            fi
+          done
+          rm -rf "$keys"
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Build
+        run: |
+          chmod +x ./gradlew
+          # The shared libraries' tests run in their own repos on every change to them, so a
+          # release skips them instead of repeating them for every service.
+          ./gradlew clean build --parallel -PosmosisVersion=v${RELEASE_NUMBER} -x :auth-core:test -x :version-core:test
+
+      - name: Resolve artifact and tag
+        id: art
+        run: |
+          JAR=$(ls build/libs/*.jar | grep -v -- '-plain.jar' | head -1)
+          echo "jar=$JAR" >> "$GITHUB_OUTPUT"
+          echo "tag=v${RELEASE_NUMBER}-$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Publish the jar's SHA-256 as an "<asset>.sha256" companion so a deployer
+          # can check the file it installs.
+          sha256sum "${{ steps.art.outputs.jar }}" | awk '{print $1}' > "${{ steps.art.outputs.jar }}.sha256"
+          # The checksum goes out first and the jar after it, so a deployer listening for releases
+          # can start while the jar uploads. The upload is retried on a blip.
+          gh release create "${{ steps.art.outputs.tag }}" \
+            "${{ steps.art.outputs.jar }}.sha256" \
+            --title "${{ steps.art.outputs.tag }}" \
+            --generate-notes
+          for i in 1 2 3; do
+            gh release upload "${{ steps.art.outputs.tag }}" "${{ steps.art.outputs.jar }}" --clobber && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

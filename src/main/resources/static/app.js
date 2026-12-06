@@ -1,0 +1,870 @@
+// Stream's page: the library, the player, adding videos, and the TV layout (inside the Android TV app).
+// iOS only applies :active (the pressed look) once some touch listener exists.
+document.addEventListener('touchstart', function () {}, { passive: true });
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  // Inside the TV app: its bridge (window.StreamTV) plays videos with the TV's own player and installs updates.
+  var bridge = window.StreamTV || null;
+  var TV = root.classList.contains('tv');
+
+  var data = null;            // the library as the server last gave it
+  var lastAnswer = null;
+  var csrf = null;
+  var query = '';
+  var busy = false;           // a change is on its way: the page keeps its message
+  var sheet = null;           // the open sheet
+  var player = null;          // the open player
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text != null) { e.textContent = text; }
+    return e;
+  }
+  function svg(d, size, extra) {
+    return '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true"><path d="' + d
+      + '" fill="none" stroke="currentColor" stroke-width="' + (extra || 1.9) + '" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  }
+
+  // ── Figures ──
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  // 1:42:10, or 12:05 for something short.
+  function clock(s) {
+    s = Math.max(0, Math.round(s));
+    var h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+    return h ? h + ':' + two(m) + ':' + two(x) : m + ':' + two(x);
+  }
+  // What is left of a film: "34 min left", "1 h 12 min left".
+  function left(s) {
+    var m = Math.max(1, Math.round(s / 60));
+    return (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : '') : m + ' min').trim() + ' left';
+  }
+  function size(n) {
+    if (n >= 1073741824) { return (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB'; }
+    if (n >= 1048576) { return Math.round(n / 1048576) + ' MB'; }
+    return Math.max(1, Math.round(n / 1024)) + ' KB';
+  }
+  function sharp(v) {
+    if (!v.height) { return ''; }
+    var h = Math.min(v.width || v.height, v.height);
+    return h >= 2000 ? '4K' : h >= 1400 ? '1440p' : h >= 1000 ? '1080p' : h >= 700 ? '720p' : h + 'p';
+  }
+  function started(v) { return !v.finished && v.position > 0; }
+
+  // ── Asking the server ──
+  // Signed out, the sign-in wall answers with a redirect to another site; followed, that fails like a lost
+  // connection, so it is caught unfollowed and told apart.
+  var SIGNED_OUT = 'Signed out. Sign in again to keep going.';
+  var UNREACHABLE = 'No connection. Nothing was changed.';
+  var DOWN = 'Stream isn’t answering right now.';
+  // started: a request already on its way for the same thing (the one in <head>); a lost one is asked again.
+  function call(path, options, early) {
+    options.credentials = 'same-origin';
+    options.redirect = 'manual';
+    var go = function () { return fetch(path, options); };
+    return (early ? early.catch(go) : go())
+      .catch(function () { throw new Error(UNREACHABLE); })
+      .then(function (r) {
+        if (r.type === 'opaqueredirect' || r.status === 401) { throw new Error(SIGNED_OUT); }
+        if (r.status >= 500 && r.status !== 507) { throw new Error(DOWN); }
+        return r;
+      });
+  }
+  // One ask at a time: two at once would each start a session of their own, and the token of the one that lost
+  // is refused.
+  var csrfAsk = null;
+  function csrfToken(force) {
+    if (csrf && !force) { return Promise.resolve(csrf); }
+    if (csrfAsk) { return csrfAsk; }
+    csrfAsk = call('/api/csrf', {})
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error('That did not work (' + r.status + ').')); })
+      .then(function (token) { csrf = token; csrfAsk = null; return token; }, function (e) { csrfAsk = null; throw e; });
+    return csrfAsk;
+  }
+  // Sends one change and gives back the server's answer. A 403 is a token the server no longer
+  // knows (its session ended: a long pause or a new release), so fetch a fresh one and try once more.
+  function request(method, path, body, retry) {
+    return csrfToken(retry).then(function (token) {
+      var headers = {};
+      headers[token.headerName] = token.token;
+      var payload;
+      if (body !== undefined) { headers['Content-Type'] = 'application/json'; payload = JSON.stringify(body); }
+      return call(path, { method: method, headers: headers, body: payload });
+    }).then(function (r) {
+      if (r.status === 403 && !retry) { return request(method, path, body, true); }
+      // Still refused with a fresh token: this sign-in may watch but not change anything.
+      if (r.status === 403) { throw new Error('This account can only watch.'); }
+      if (!r.ok) {
+        return r.json().catch(function () { return {}; }).then(function (e) {
+          var err = new Error(e.message && e.message !== 'No message available' ? e.message : 'That did not work (' + r.status + ').');
+          err.status = r.status;
+          throw err;
+        });
+      }
+      return r.status === 204 ? null : r.json();
+    });
+  }
+
+  function problem(text) {
+    var box = $('problem');
+    box.hidden = !text;
+    box.textContent = text || '';
+    // A home-screen app has no reload button: the way back to the sign-in page is right here.
+    if (text === SIGNED_OUT) {
+      // On the TV there is nothing to press but the remote: go straight to the sign-in page.
+      if (TV) { location.replace('/'); return; }
+      var again = el('button', 'btn small signin', 'Sign in');
+      again.type = 'button';
+      again.addEventListener('click', function () { location.reload(); });
+      box.appendChild(again);
+    }
+    $('field').classList.toggle('fail', !!text);
+    if (text) { document.querySelectorAll('.ghost').forEach(function (g) { g.remove(); }); }
+  }
+
+  // Opening from the home screen draws the library this phone was last shown, at once, instead of waiting for
+  // the server (the shared opening keeps it, osmosisSnap). Every answer from the server replaces what is kept.
+  var KEPT_FOR = 3 * 24 * 3600 * 1000;
+  var drewKept = false;
+  function keep(text) { try { if (window.osmosisSnap) { window.osmosisSnap.keep('library', text); } } catch (e) {} }
+  function forgetKept() { try { if (window.osmosisSnap) { window.osmosisSnap.forget(); } } catch (e) {} }
+  function drawKept() {
+    var text = null;
+    try { text = window.osmosisSnap ? window.osmosisSnap.get('library', KEPT_FOR) : null; } catch (e) {}
+    if (!text) { return; }
+    try {
+      data = JSON.parse(text);
+      lastAnswer = text;
+      render();
+      drewKept = true;
+      window.osmosisSnap.drawn();
+    } catch (e) { lastAnswer = null; data = null; }
+  }
+
+  // No connection, or Stream not answering: ask again by itself, after 1 s, then 2, 4… up to every 30 s, while
+  // the app is on screen, so the message goes away once things work again without a tap.
+  var retryIn = 0, retryTimer = null, pollTimer = null;
+  function retryLater() {
+    clearTimeout(retryTimer);
+    retryIn = Math.min(30000, retryIn ? retryIn * 2 : 1000);
+    retryTimer = setTimeout(function () {
+      if (document.visibilityState !== 'visible') { return; }   // coming back asks again anyway
+      load();
+    }, retryIn);
+  }
+
+  function load() {
+    var early = window.__boot;
+    window.__boot = null;
+    return call('/api/library', { cache: 'no-store' }, early && typeof early.then === 'function' ? early : null)
+      .then(function (r) {
+        if (r.ok) { return r.text(); }
+        // Not allowed to look any more: what this phone kept goes too.
+        if (r.status === 403) { forgetKept(); }
+        return Promise.reject(new Error('Could not open the library (' + r.status + ').'));
+      })
+      .then(function (text) {
+        var answer = JSON.parse(text);
+        retryIn = 0;
+        clearTimeout(retryTimer);
+        if (!busy) { problem(null); }
+        // Room on the disk moves by itself; it is no reason to draw the page again.
+        var same = JSON.stringify(answer.videos) + answer.canEdit + answer.canWatch + JSON.stringify(answer.tvApp);
+        keep(text);
+        var waitOpening = drewKept;
+        drewKept = false;
+        var had = data;
+        data = answer;
+        watchReading();
+        // Coming back to the app asks again; an unchanged answer keeps the page as drawn, so nothing flickers.
+        if (had && same === lastAnswer) { return; }
+        lastAnswer = same;
+        if (waitOpening && window.osmosisStartDone) { return window.osmosisStartDone.then(render); }
+        render();
+      })
+      .catch(function (e) {
+        if (e.message === SIGNED_OUT) { forgetKept(); }
+        problem(e.message);
+        if (e.message === UNREACHABLE || e.message === DOWN) { retryLater(); }
+      });
+  }
+  // A video just added has no length or picture until the server has read the file: look again until it has.
+  function watchReading() {
+    clearTimeout(pollTimer);
+    if (!data || !data.videos.some(function (v) { return !v.ready; })) { return; }
+    pollTimer = setTimeout(function () { if (document.visibilityState === 'visible') { load(); } }, 2500);
+  }
+
+  // ── Drawing the library ──
+  var PLAY = '<svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true"><path d="M8.5 5.5v13l10-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  var TICK = svg('M5 12.5l4.5 4.5L19 7.5', 14, 2.8);
+  var DOTS = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></svg>';
+
+  function tile(v, place) {
+    var t = el('div', 'tile' + (v.finished ? ' done' : '') + (data.canEdit && !TV ? ' can' : ''));
+    t.dataset.id = v.id;
+    var b = el('button', 'play');
+    b.type = 'button';
+    b.dataset.key = place + ':' + v.id;
+    b.setAttribute('aria-label', (started(v) ? 'Continue ' : 'Play ') + v.title);
+    var pic = el('span', 'pic');
+    if (v.poster) {
+      var img = el('img');
+      img.alt = '';
+      img.loading = 'lazy';
+      img.decoding = 'async';
+      img.src = v.poster;
+      pic.appendChild(img);
+    } else {
+      var mark = el('span', 'mark');
+      mark.innerHTML = PLAY;
+      pic.appendChild(mark);
+    }
+    if (v.duration) {
+      pic.appendChild(el('span', 'len', started(v) ? left(v.duration - v.position) : clock(v.duration)));
+    }
+    if (started(v) && v.duration) {
+      var far = el('span', 'far');
+      var fill = el('i');
+      fill.style.setProperty('--p', Math.max(3, Math.min(100, v.position / v.duration * 100)).toFixed(1) + '%');
+      far.appendChild(fill);
+      pic.appendChild(far);
+    }
+    if (v.finished) {
+      var seen = el('span', 'seen');
+      seen.innerHTML = TICK;
+      seen.setAttribute('aria-label', 'Watched');
+      pic.appendChild(seen);
+    }
+    b.appendChild(pic);
+    b.appendChild(el('span', 'name', v.title));
+    b.addEventListener('click', function () { play(v); });
+    t.appendChild(b);
+    if (data.canEdit && !TV) {
+      var more = el('button', 'more');
+      more.type = 'button';
+      more.setAttribute('aria-label', 'Rename or delete ' + v.title);
+      more.innerHTML = DOTS;
+      more.addEventListener('click', function () { openEdit(v); });
+      t.appendChild(more);
+    }
+    return t;
+  }
+
+  function render() {
+    if (!data) { return; }
+    var kept = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+    var videos = data.videos;
+    var q = query.trim().toLowerCase();
+    var shown = q ? videos.filter(function (v) { return v.title.toLowerCase().indexOf(q) >= 0; }) : videos;
+    // Half-watched films first, the one watched last in front.
+    var going = q ? [] : videos.filter(started).sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); }).slice(0, TV ? 4 : 6);
+
+    var rail = $('rail'), grid = $('grid');
+    rail.replaceChildren.apply(rail, going.map(function (v) { return tile(v, 'c'); }));
+    rail.classList.toggle('one', going.length === 1);
+    $('continue').hidden = !going.length;
+    grid.replaceChildren.apply(grid, shown.map(function (v) { return tile(v, 'a'); }));
+    $('all-h').hidden = !going.length || !shown.length;
+    $('all').hidden = !shown.length;
+
+    // Search shows up once the library is long enough to need it; it never comes or goes while it is in use.
+    $('search').hidden = TV || (videos.length < 9 && !q);
+
+    var none = !videos.length, miss = !none && !shown.length;
+    $('empty').hidden = !(none || miss);
+    $('empty-title').textContent = miss ? 'No match' : 'No videos yet';
+    $('empty-line').textContent = miss ? '' : TV ? 'Add them at stream.example.test' : '';
+    $('empty-add').hidden = !(none && data.canEdit && !TV);
+
+    $('add').hidden = !data.canEdit || TV;
+    $('tv').hidden = !data.canEdit || TV;
+    drawTvNew();
+
+    // Drawing again must not take the remote's (or the keyboard's) place away.
+    var back = kept && document.querySelector('[data-key="' + kept + '"]');
+    // The film just watched may have left "Continue": the place stays on it, in the library.
+    if (!back && kept) { back = document.querySelector('[data-key="a:' + kept.split(':')[1] + '"]'); }
+    if (TV) { if (!player) { focusOn(back || firstStop(), true); } }
+    else if (back) { back.focus({ preventScroll: true }); }
+  }
+
+  // ── Playing ──
+  function fileOf(v) { return '/api/videos/' + v.id + '/file'; }
+  function play(v) {
+    if (bridge && bridge.play) {
+      // The TV's own player: it handles files a browser cannot (MKV, HEVC, surround sound).
+      try { bridge.play(location.origin + fileOf(v), v.title, started(v) ? v.position : 0, String(v.id)); return; } catch (e) { /* fall through to the page's player */ }
+    }
+    openPlayer(v);
+  }
+
+  // Where the film was left. Sent while it plays, when it pauses and when the player closes; `last` rides on a
+  // request the browser finishes even after the page is hidden or closed.
+  function saveLeft(id, position, duration, last) {
+    if (!data || !data.canWatch || !(position >= 0)) { return Promise.resolve(); }
+    var body = { position: position, duration: duration > 0 && isFinite(duration) ? duration : null };
+    if (last && csrf) {
+      var headers = { 'Content-Type': 'application/json' };
+      headers[csrf.headerName] = csrf.token;
+      try {
+        return fetch('/api/videos/' + id + '/position', { method: 'PUT', headers: headers, body: JSON.stringify(body), credentials: 'same-origin', keepalive: true })
+          .catch(function () {});
+      } catch (e) { return Promise.resolve(); }
+    }
+    return request('PUT', '/api/videos/' + id + '/position', body).catch(function () {});
+  }
+  // The page shows the new place at once, without waiting for the server.
+  function noteLeft(id, position, duration, ended) {
+    if (!data) { return; }
+    data.videos.forEach(function (v) {
+      if (String(v.id) !== String(id)) { return; }
+      if (!v.duration && duration > 0 && isFinite(duration)) { v.duration = duration; }
+      var d = v.duration;
+      var done = ended || (d && position >= Math.max(d * 0.95, d - 120));
+      if (done) { v.finished = true; v.position = 0; }
+      else if (position < 15) { v.position = 0; }
+      else { v.finished = false; v.position = position; }
+      v.watchedAt = Date.now();
+    });
+    lastAnswer = null;
+    render();
+  }
+
+  function openPlayer(v) {
+    if (player) { return; }
+    var layer = el('div', 'player');
+    layer.setAttribute('role', 'dialog');
+    layer.setAttribute('aria-modal', 'true');
+    layer.setAttribute('aria-label', v.title);
+    var bar = el('div', 'pbar');
+    var close = el('button', 'close');
+    close.type = 'button';
+    close.setAttribute('aria-label', 'Close the player');
+    close.innerHTML = svg('M6 9l6 6 6-6', 24, 2.2);
+    bar.appendChild(close);
+    bar.appendChild(el('span', 'ptitle', v.title));
+    var stage = el('div', 'stage');
+    var video = el('video');
+    video.controls = !TV;
+    video.playsInline = true;
+    video.setAttribute('playsinline', '');
+    video.preload = 'metadata';
+    if (v.poster) { video.poster = v.poster; }
+    stage.appendChild(video);
+    layer.appendChild(bar);
+    layer.appendChild(stage);
+
+    var at = started(v) ? v.position : 0;
+    var me = player = { v: v, layer: layer, video: video, sent: 0, closed: false, from: document.activeElement };
+
+    function now() { return video.currentTime || 0; }
+    function send(last) {
+      if (!video.duration && !now()) { return; }
+      me.sent = Date.now();
+      saveLeft(v.id, now(), video.duration, last);
+    }
+    video.addEventListener('loadedmetadata', function () {
+      // The address already asks for the place it was left (#t=); a browser that ignores that is moved there.
+      if (at && Math.abs(now() - at) > 2) { try { video.currentTime = at; } catch (e) {} }
+    });
+    video.addEventListener('timeupdate', function () { if (!video.paused && Date.now() - me.sent > 10000) { send(false); } });
+    video.addEventListener('pause', function () { if (!me.closed && !video.ended) { send(false); } });
+    // Watched to the end: it is marked watched and the library comes back, since there is nothing left to see here.
+    video.addEventListener('ended', function () { shut(true); });
+    video.addEventListener('error', function () {
+      if (me.closed || !video.error) { return; }
+      var cant = el('div', 'cant');
+      cant.innerHTML = '<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><rect x="9" y="12" width="46" height="31" rx="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M26 22l12 12M38 22 26 34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M23 52h18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+      cant.appendChild(el('b', null, navigator.onLine === false ? 'No connection' : 'Can’t play here'));
+      cant.appendChild(el('span', null, navigator.onLine === false ? '' : 'This file plays in the TV app.'));
+      stage.appendChild(cant);
+      me.failed = true;
+    });
+
+    function shut(ended) {
+      if (me.closed) { return; }
+      me.closed = true;
+      player = null;
+      var pos = ended ? (video.duration || now()) : now(), dur = video.duration;
+      if (!me.failed && (pos > 0 || ended)) {
+        saveLeft(v.id, pos, dur, true);
+        noteLeft(v.id, pos, dur, ended);
+      }
+      try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
+      document.removeEventListener('keydown', keys, true);
+      layer.classList.remove('on');
+      setTimeout(function () { layer.remove(); }, 220);
+      if (TV) { focusOn(document.querySelector('[data-key="' + (me.from && me.from.dataset ? me.from.dataset.key : '') + '"]') || firstStop(), true); }
+      else if (me.from && me.from.isConnected && me.from.focus) { me.from.focus({ preventScroll: true }); }
+      // The server's own word on where it stands, a moment later.
+      setTimeout(load, 900);
+    }
+    me.shut = shut;
+    close.addEventListener('click', function () { shut(false); });
+    // Escape closes. On the TV (without its own player) the remote drives it: OK plays and pauses, left and right skip.
+    function keys(e) {
+      if (e.key === 'Escape' || (TV && (e.key === 'Backspace' || e.key === 'BrowserBack' || e.key === 'GoBack'))) { e.preventDefault(); e.stopPropagation(); shut(false); return; }
+      if (!TV) { return; }
+      var k = e.key;
+      if (k === 'Enter' || k === ' ' || e.keyCode === 23 || k === 'MediaPlayPause') { video.paused ? video.play().catch(function () {}) : video.pause(); }
+      else if (k === 'ArrowLeft' || k === 'MediaRewind') { video.currentTime = Math.max(0, now() - 10); }
+      else if (k === 'ArrowRight' || k === 'MediaFastForward') { video.currentTime = Math.min(video.duration || 1e9, now() + 30); }
+      else { return; }
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    document.addEventListener('keydown', keys, true);
+
+    root.appendChild(layer);
+    video.src = fileOf(v) + (at ? '#t=' + Math.floor(at) : '');
+    requestAnimationFrame(function () { layer.classList.add('on'); });
+    var p = video.play();
+    if (p && p.catch) { p.catch(function () {}); }
+    if (!TV) { try { video.focus({ preventScroll: true }); } catch (e) {} }
+  }
+  // Leaving the page (another app, the lock button, closing the tab): where the film stands is sent on the way out.
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') {
+      if (player && !player.failed && player.video.currentTime > 0) { saveLeft(player.v.id, player.video.currentTime, player.video.duration, true); }
+    } else if (!player && !sheet && !$('q').matches(':focus')) { load(); }
+  });
+  addEventListener('pagehide', function () {
+    if (player && !player.failed && player.video.currentTime > 0) { saveLeft(player.v.id, player.video.currentTime, player.video.duration, true); }
+  });
+  addEventListener('pageshow', function (e) { if (e.persisted) { load(); } });
+
+  // ── Sheets ──
+  function openSheet(title, done, build) {
+    closeSheet(true);
+    var scrim = el('div', 'scrim');
+    var panel = el('div', 'sheet');
+    panel.setAttribute('role', 'dialog');
+    panel.setAttribute('aria-modal', 'true');
+    panel.setAttribute('aria-label', title);
+    panel.tabIndex = -1;
+    var grip = el('div', 'grip');
+    grip.appendChild(el('div', 'grab'));
+    var stop = el('div', 'stop');
+    var cancel = el('button', 'tb l', done ? 'Cancel' : 'Close');
+    cancel.type = 'button';
+    stop.appendChild(cancel);
+    stop.appendChild(el('h3', null, title));
+    var ok = el('button', 'tb r', done ? 'Done' : '');
+    ok.type = 'button';
+    if (!done) { ok.style.visibility = 'hidden'; ok.tabIndex = -1; ok.setAttribute('aria-hidden', 'true'); }
+    stop.appendChild(ok);
+    grip.appendChild(stop);
+    var body = el('div', 'body');
+    panel.appendChild(grip);
+    panel.appendChild(body);
+    var me = sheet = { panel: panel, scrim: scrim, ok: ok, body: body, from: document.activeElement };
+    build(body, me);
+    cancel.addEventListener('click', function () { closeSheet(); });
+    scrim.addEventListener('click', function () { closeSheet(); });
+    if (done) { ok.addEventListener('click', function () { done(me); }); }
+    panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeSheet(); } });
+    root.appendChild(scrim);
+    root.appendChild(panel);
+    requestAnimationFrame(function () { scrim.classList.add('on'); });
+    if (window.osmosisSheet) {
+      panel.classList.add('on');
+      window.osmosisSheet(panel, { body: body, grips: '.grip', close: function (ms) { closeSheet(false, ms); } }).open();
+    } else { requestAnimationFrame(function () { panel.classList.add('on'); }); }
+    panel.focus({ preventScroll: true });
+    return me;
+  }
+  function closeSheet(instant, ms) {
+    var me = sheet;
+    if (!me) { return; }
+    sheet = null;
+    var panel = me.panel, scrim = me.scrim;
+    // A field still being typed in lets go, so the keyboard leaves with the sheet.
+    if (panel.contains(document.activeElement) && document.activeElement.blur) { document.activeElement.blur(); }
+    var gone = function () { panel.remove(); scrim.remove(); };
+    if (instant) { gone(); return; }
+    scrim.classList.remove('on');
+    if (panel.osmosisSheet) { panel.classList.remove('on'); panel.osmosisSheet.close(typeof ms === 'number' ? ms : 0, gone); return; }
+    panel.classList.remove('on');
+    setTimeout(gone, 340);
+  }
+  function sheetProblem(me, text) {
+    var n = me.body.querySelector('.notice');
+    if (!n) { n = el('div', 'notice'); n.setAttribute('role', 'alert'); me.body.insertBefore(n, me.body.firstChild); }
+    n.textContent = text;
+  }
+
+  // Rename or delete one video.
+  function openEdit(v) {
+    var input;
+    function save(me) {
+      var title = input.value.replace(/\s+/g, ' ').trim();
+      if (!title || title === v.title) { closeSheet(); return; }
+      if (me.saving) { return; }
+      me.saving = true;
+      me.ok.disabled = true;
+      request('PATCH', '/api/videos/' + v.id, { title: title }).then(function () {
+        closeSheet();
+        return load();
+      }).catch(function (e) { me.saving = false; me.ok.disabled = false; sheetProblem(me, e.message); });
+    }
+    openSheet('Video', save, function (body, me) {
+      var label = el('label', 'f', 'Name');
+      label.htmlFor = 'edit-name';
+      input = el('input', 'in');
+      input.id = 'edit-name';
+      input.type = 'text';
+      input.value = v.title;
+      input.maxLength = 200;
+      input.autocomplete = 'off';
+      input.setAttribute('enterkeyhint', 'done');
+      // Done on the keyboard saves, as leaving by the sheet's own Done does.
+      input.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); input.blur(); save(me); }
+      });
+      body.appendChild(label);
+      body.appendChild(input);
+
+      var facts = el('ul', 'facts');
+      function fact(icon, text) { if (!text) { return; } var li = el('li'); li.innerHTML = icon; li.appendChild(el('span', null, text)); facts.appendChild(li); }
+      fact(svg('M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z', 16), v.duration ? clock(v.duration) : '');
+      fact('<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="5" width="18" height="13" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/></svg>', sharp(v));
+      fact(svg('M4 7c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v10c0 1.7 3.6 3 8 3s8-1.3 8-3V7M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', 16), size(v.size));
+      fact(svg('M7 3v3m10-3v3M4 9h16M5.5 5h13A1.5 1.5 0 0 1 20 6.5v12a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5v-12A1.5 1.5 0 0 1 5.500 5z', 16),
+        new Date(v.addedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
+      body.appendChild(facts);
+
+      var del = el('button', 'btn danger wide', 'Delete video');
+      del.type = 'button';
+      del.addEventListener('click', function () { closeSheet(); remove(v); });
+      body.appendChild(del);
+    });
+  }
+
+  // Deleting happens at once, with a moment to take it back; the file goes only after that.
+  function remove(v) {
+    document.querySelectorAll('.tile[data-id="' + v.id + '"]').forEach(function (t) { t.classList.add('going'); });
+    busy = true;
+    request('DELETE', '/api/videos/' + v.id).then(function () {
+      busy = false;
+      problem(null);
+      setTimeout(function () {
+        data.videos = data.videos.filter(function (x) { return x.id !== v.id; });
+        lastAnswer = null;
+        render();
+      }, 180);
+      toast('Deleted', function () {
+        request('POST', '/api/videos/' + v.id + '/restore').then(load).catch(function (e) { problem(e.status === 410 ? 'Too late to undo.' : e.message); });
+      });
+    }).catch(function (e) {
+      busy = false;
+      document.querySelectorAll('.tile.going').forEach(function (t) { t.classList.remove('going'); });
+      problem(e.message);
+    });
+  }
+
+  var toastTimer = null;
+  function toast(text, undo) {
+    clearTimeout(toastTimer);
+    $('toast-text').textContent = text;
+    var u = $('toast-undo');
+    u.hidden = !undo;
+    u.onclick = undo ? function () { hideToast(); undo(); } : null;
+    $('toast').hidden = false;
+    toastTimer = setTimeout(hideToast, undo ? 10000 : 2500);
+  }
+  function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+
+  // The TV app: where to get it and how to sign in on the TV.
+  function openTv() {
+    openSheet('TV app', null, function (body) {
+      var steps = el('ol', 'steps');
+      function step(n, words, value) {
+        var li = el('li');
+        li.appendChild(el('span', 'n', String(n)));
+        li.appendChild(el('span', 'w', words));
+        if (value) {
+          var b = el('button', 'v', value);
+          b.type = 'button';
+          b.setAttribute('aria-label', 'Copy ' + value);
+          b.addEventListener('click', function () {
+            if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(value).then(function () { toast('Copied'); }, function () {}); }
+          });
+          li.appendChild(b);
+        }
+        steps.appendChild(li);
+      }
+      step(1, 'On the TV, open the Downloader app');
+      step(2, 'Type this address', location.host + '/tv.apk');
+      step(3, 'Install, open Stream, sign in as', 'tv');
+      body.appendChild(steps);
+      var foot = el('div', 'tvfoot');
+      foot.appendChild(el('span', 'ver', data.tvApp ? 'Version ' + data.tvApp.name : 'Not published yet'));
+      if (data.tvApp) {
+        var a = el('a', 'btn small', 'Download');
+        a.href = '/tv.apk';
+        a.setAttribute('download', 'stream-tv.apk');
+        foot.appendChild(a);
+      }
+      body.appendChild(foot);
+    });
+  }
+
+  // ── Adding videos ──
+  // Cloudflare refuses any request over 100 MB, so a film goes up in slices; 16 MB keeps a slice that breaks
+  // off on a weak connection cheap to send again. A slice that broke carries on where the server says it stopped.
+  var SLICE = 16 * 1048576;
+  var queue = [], sending = false, sentFiles = 0, xhrNow = null, tries = 0;
+  function uploadId() {
+    var a = new Uint8Array(16);
+    crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+  }
+  function showUpload(extra) {
+    var s = queue[0];
+    $('up').hidden = !s;
+    if (!s) { $('add-text').textContent = 'Add'; return; }
+    var total = sentFiles + queue.length;
+    var share = s.file.size ? Math.min(100, (s.held + (extra || 0)) / s.file.size * 100) : 100;
+    $('up-name').textContent = s.file.name;
+    $('up-count').textContent = total > 1 ? (sentFiles + 1) + ' of ' + total : Math.floor(share) + '%';
+    $('up-fill').style.width = share + '%';
+    $('up-bar').setAttribute('aria-valuenow', Math.floor(share));
+    $('add-text').textContent = sending ? Math.floor(share) + '%' : 'Add';
+  }
+  function stuck(why) {
+    sending = false;
+    xhrNow = null;
+    $('up').classList.add('stuck');
+    $('up-say').textContent = why;
+    $('up-say').hidden = false;
+    $('up-retry').hidden = false;
+    showUpload();
+  }
+  function unstick() {
+    $('up').classList.remove('stuck');
+    $('up-say').hidden = true;
+    $('up-retry').hidden = true;
+  }
+  // A file that can never go up (not a video, no room): it leaves the queue, the rest carry on.
+  function drop(why) {
+    queue.shift();
+    problem(why);
+    tries = 0;
+    next();
+  }
+  function next() {
+    var s = queue[0];
+    if (!s) {
+      sending = false;
+      xhrNow = null;
+      sentFiles = 0;
+      showUpload();
+      return;
+    }
+    sending = true;
+    unstick();
+    if (!s.id) { s.id = uploadId(); s.held = 0; }
+    showUpload();
+    csrfToken(s.fresh).then(function (token) {
+      if (queue[0] !== s) { return; }
+      var end = Math.min(s.held + SLICE, s.file.size);
+      // XHR rather than fetch: it reports how much has gone up, the difference between "working" and "broken".
+      var xhr = xhrNow = new XMLHttpRequest();
+      xhr.open('PUT', '/api/upload/' + s.id + '?offset=' + s.held + '&size=' + s.file.size);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+      xhr.setRequestHeader('Accept', 'application/json');
+      xhr.setRequestHeader('X-File-Name', encodeURIComponent(s.file.name));
+      xhr.setRequestHeader(token.headerName, token.token);
+      xhr.upload.onprogress = function (e) { if (e.lengthComputable && xhrNow === xhr) { showUpload(e.loaded); } };
+      function again(why) {
+        if (xhrNow !== xhr) { return; }
+        // Three more goes, a little further apart each time, before handing the choice back.
+        if (++tries > 3) { tries = 0; stuck(why); return; }
+        setTimeout(function () { if (queue[0] === s && xhrNow === xhr) { next(); } }, 1000 * Math.pow(3, tries - 1));
+      }
+      xhr.onload = function () {
+        if (xhrNow !== xhr) { return; }
+        var res = null;
+        try { res = JSON.parse(xhr.responseText); } catch (e) { /* handled below */ }
+        if (xhr.status === 409 && res && typeof res.received === 'number') { s.held = res.received; again('The upload was interrupted.'); return; }
+        if (xhr.status === 401) { stuck('Signed out.'); problem(SIGNED_OUT); return; }
+        if (xhr.status === 403) {
+          // A token the server no longer knows: once with a fresh one, then it is this account that may not add.
+          if (!s.fresh) { s.fresh = true; next(); return; }
+          queue.length = 0; sending = false; showUpload(); problem('This account can only watch.'); return;
+        }
+        if (xhr.status === 415) { drop(s.file.name + ' is not a video.'); return; }
+        if (xhr.status === 507) { drop('Not enough room on the server for ' + s.file.name + '.'); return; }
+        if (xhr.status < 200 || xhr.status >= 300 || !res) { again('The upload failed (' + xhr.status + ').'); return; }
+        tries = 0;
+        s.fresh = false;
+        if (res.done) {
+          queue.shift();
+          sentFiles++;
+          // The new video shows up at once; its picture follows when the server has read the file.
+          load();
+        } else if (res.received > s.held) {
+          s.held = res.received;
+        } else { again('The upload failed.'); return; }   // nothing arrived: never send the same slice forever
+        next();
+      };
+      // A run-out sign-in also lands here (the wall's redirect cannot be followed by an upload), so ask the
+      // server once which it is before trying again.
+      xhr.onerror = function () {
+        if (xhrNow !== xhr) { return; }
+        call('/api/csrf', {}).then(function () { again('The upload failed. Check the connection.'); }, function (e) {
+          if (e.message === SIGNED_OUT) { stuck('Signed out.'); problem(SIGNED_OUT); } else { again('No connection.'); }
+        });
+      };
+      xhr.send(s.file.slice(s.held, end));
+    }).catch(function (e) { stuck(e.message); });
+  }
+  function addFiles(files) {
+    var bad = null;
+    Array.prototype.forEach.call(files, function (f) {
+      if (data && f.size > data.room) { bad = 'Not enough room on the server for ' + f.name + ' (' + size(Math.max(0, data.room)) + ' free).'; return; }
+      queue.push({ file: f, held: 0 });
+    });
+    problem(bad);
+    if (!sending && !$('up').classList.contains('stuck')) { next(); } else { showUpload(); }
+  }
+  function pick() { $('file').value = ''; $('file').click(); }
+  $('add').addEventListener('click', pick);
+  $('empty-add').addEventListener('click', pick);
+  $('file').addEventListener('change', function () { if (this.files && this.files.length) { addFiles(this.files); } });
+  $('up-retry').addEventListener('click', function () { tries = 0; next(); });
+  $('up-stop').addEventListener('click', function () {
+    // Stops the film that is going up; what is queued behind it carries on.
+    var x = xhrNow;
+    xhrNow = null;
+    if (x) { try { x.abort(); } catch (e) {} }
+    queue.shift();
+    tries = 0;
+    unstick();
+    next();
+  });
+  // Closing the tab half-way through a film: the browser asks first.
+  addEventListener('beforeunload', function (e) { if (sending) { e.preventDefault(); e.returnValue = ''; } });
+  // Dropping files onto the page adds them, on a computer.
+  addEventListener('dragover', function (e) { if (data && data.canEdit && !TV) { e.preventDefault(); } });
+  addEventListener('drop', function (e) {
+    if (!data || !data.canEdit || TV) { return; }
+    e.preventDefault();
+    if (e.dataTransfer && e.dataTransfer.files.length) { addFiles(e.dataTransfer.files); }
+  });
+
+  // ── Search ──
+  var q = $('q');
+  q.addEventListener('input', function () { query = q.value; render(); });
+  q.addEventListener('keydown', function (e) {
+    if (e.isComposing) { return; }
+    // Search on the keyboard puts the keyboard away and keeps the results.
+    if (e.key === 'Enter') { e.preventDefault(); q.blur(); }
+    else if (e.key === 'Escape') { if (q.value) { q.value = ''; query = ''; render(); } else { q.blur(); } }
+  });
+  $('tv').addEventListener('click', openTv);
+
+  // ── The TV: one lit tile, moved with the remote's arrows ──
+  function stops() { return Array.prototype.slice.call(document.querySelectorAll('#pages .tvnew, #pages .play')).filter(function (b) { return b.offsetParent !== null; }); }
+  function firstStop() { return document.querySelector('#pages .play') || document.querySelector('#pages .tvnew'); }
+  function focusOn(b, quiet) {
+    if (!b) { return; }
+    b.focus({ preventScroll: true });
+    var pages = $('pages'), all = stops();
+    // The top row brings the page's very top back with it; any other row is brought to the middle.
+    var r = b.getBoundingClientRect(), first = all[0] ? all[0].getBoundingClientRect() : r;
+    if (Math.abs(r.top - first.top) < 4) { pages.scrollTo({ top: 0, behavior: quiet ? 'auto' : 'smooth' }); }
+    else { b.scrollIntoView({ block: 'center', behavior: quiet ? 'auto' : 'smooth' }); }
+  }
+  function move(dir) {
+    var all = stops(), cur = document.activeElement;
+    if (!all.length) { return; }
+    if (all.indexOf(cur) < 0) { focusOn(all[0]); return; }
+    var c = cur.getBoundingClientRect(), best = null, bestScore = Infinity;
+    all.forEach(function (b) {
+      if (b === cur) { return; }
+      var r = b.getBoundingClientRect(), score;
+      if (dir === 'left' || dir === 'right') {
+        // Only along the same row.
+        if (Math.min(r.bottom, c.bottom) - Math.max(r.top, c.top) < Math.min(r.height, c.height) / 2) { return; }
+        var dx = dir === 'right' ? r.left - c.left : c.left - r.left;
+        if (dx <= 1) { return; }
+        score = dx;
+      } else {
+        var dy = dir === 'down' ? r.top - c.top : c.top - r.top;
+        if (dy <= 1) { return; }
+        // The nearest row first, then the tile most nearly above or below.
+        score = dy * 4 + Math.abs((r.left + r.width / 2) - (c.left + c.width / 2));
+        if (r.width > c.width * 2 || c.width > r.width * 2) { score = dy * 4; }
+      }
+      if (score < bestScore) { bestScore = score; best = b; }
+    });
+    if (best) { focusOn(best); }
+  }
+  if (TV) {
+    document.addEventListener('keydown', function (e) {
+      if (player) { return; }
+      var dir = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' }[e.key];
+      if (dir) { e.preventDefault(); move(dir); return; }
+      if (e.key === 'Enter' || e.keyCode === 23) {
+        var a = document.activeElement;
+        if (a && a.click && stops().indexOf(a) >= 0) { e.preventDefault(); a.click(); }
+      }
+    });
+    // Coming back to the TV after a while: the library is asked for again.
+    setInterval(function () { if (!player && document.visibilityState === 'visible') { load(); } }, 60000);
+  }
+
+  // A newer TV app than the one running: one button above the library installs it.
+  var updating = '';
+  function drawTvNew() {
+    var old = document.querySelector('.tvnew');
+    var have = 0;
+    try { have = bridge && bridge.version ? +bridge.version() : 0; } catch (e) {}
+    var want = TV && bridge && bridge.update && data.tvApp && data.tvApp.code > have;
+    if (!want) { if (old) { old.remove(); } return; }
+    var b = old || el('button', 'tvnew');
+    b.type = 'button';
+    b.innerHTML = svg('M12 4v11m0 0-4-4m4 4 4-4M5 19h14', 24, 2.1);
+    b.appendChild(el('b', null, updating || 'Update the app'));
+    b.appendChild(el('span', null, 'Version ' + data.tvApp.name));
+    if (!old) {
+      b.addEventListener('click', function () {
+        updating = 'Downloading';
+        drawTvNew();
+        try { bridge.update(location.origin + '/tv.apk'); } catch (e) { updating = ''; drawTvNew(); }
+      });
+      $('pages').insertBefore(b, $('pages').firstChild);
+    }
+  }
+
+  // What the TV app calls: its player reporting where the film stands, its Back button, and an update's progress.
+  window.streamTv = {
+    progress: function (id, position, duration) { saveLeft(id, position, duration, false); },
+    closed: function (id, position, duration, ended) {
+      var pos = ended && duration > 0 ? duration : position;
+      saveLeft(id, pos, duration, false).then(function () { setTimeout(load, 300); });
+      noteLeft(id, pos, duration, !!ended);
+    },
+    // Back on the remote: true when the page had something to close; otherwise the app leaves.
+    back: function () {
+      if (player) { player.shut(false); return true; }
+      return false;
+    },
+    updateState: function (state, percent) {
+      updating = state === 'downloading' ? 'Downloading ' + Math.round(percent || 0) + '%' : state === 'installing' ? 'Installing' : state === 'failed' ? 'Update failed. Try again' : '';
+      if (data) { drawTvNew(); }
+    }
+  };
+
+  // ── Start ──
+  drawKept();
+  load();
+  // The token every change needs is fetched ahead, so the first save of a film's place is not held up by it.
+  var opened = window.osmosisStartDone || Promise.resolve();
+  opened.then(function () { setTimeout(function () { if (data && (data.canWatch || data.canEdit)) { csrfToken().catch(function () {}); } }, 1500); });
+})();

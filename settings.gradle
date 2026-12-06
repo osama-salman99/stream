@@ -1,0 +1,6 @@
+rootProject.name = 'stream'
+
+// The shared single-sign-on wall and the shared /version endpoint, vendored as git submodules so
+// this repo builds standalone in CI — the same two libraries Mail and orders-app take.
+include ':auth-core'
+include ':version-core'

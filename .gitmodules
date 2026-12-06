@@ -1,0 +1,6 @@
+[submodule "auth-core"]
+	path = auth-core
+	url = https://github.com/osama-salman99/auth-core
+[submodule "version-core"]
+	path = version-core
+	url = https://github.com/osama-salman99/version-core

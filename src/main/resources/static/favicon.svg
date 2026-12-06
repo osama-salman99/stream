@@ -1,0 +1,10 @@
+<!--
+  Stream's logo (a screen with a play mark), flat in its own colour with no tile behind it: the browser-tab version.
+  It takes the app's deeper colour on a light tab bar and its bright one on a dark tab bar. The home-screen
+  icons are the same logo drawn as lit glass on a dark tile.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <style>.i{color:#1E9E97}@media (prefers-color-scheme:dark){.i{color:#7FE9DD}}</style>
+  <defs></defs>
+  <g transform="translate(32 32) scale(1.009) translate(-32 -32)"><g class="i" transform="translate(32 32) scale(0.74) translate(-50 -50)" fill="currentColor"><rect x="16" y="20" width="68" height="46" rx="10" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="7"/><path d="M44 34.5L58 43L44 51.5Z" stroke="currentColor" stroke-width="5" stroke-linejoin="round"/><path d="M36 80H64" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-linecap="round" stroke-width="7"/></g></g>
+</svg>

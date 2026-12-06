@@ -1,0 +1,476 @@
+/* ── Atmosphere ─────────────────────────────────────────────────────────────
+   The same room as example.test, the sign-in page and the other services: Manrope,
+   a field of drifting light, and the page floating on it. The light is this service's
+   own: the teal of a lit screen in a dark room. It follows the phone: night when the
+   system is dark, a pale morning when it is light. */
+:root {
+    color-scheme: light dark;
+    --night: #0C1413;
+    --text: #E9F2F0;
+    --soft: #93A6A3;
+    --card: #162120;          /* what a poster stands on until it arrives */
+    --menu-solid: #172322;    /* sheets and the toast */
+    --ember: #FF5A3C;         /* the launcher's down colour: something needs you */
+    --lift: 255, 255, 255;    /* lines and faint fills: white light on the night, ink on the morning */
+    --shadow: rgba(0, 0, 0, .5);
+    --field-opacity: .30;
+    --on-brand: #052422;      /* text on the lit button */
+}
+/* How far the page is zoomed (big monitors, the TV). On html, never :root, which would outrank the steps below. */
+html { --z: 1; }
+@media (prefers-color-scheme: light) {
+    :root {
+        --night: #EEF3F2;
+        --text: #132120;
+        --soft: #50615E;
+        --card: #DCE6E4;
+        --menu-solid: #FFFFFF;
+        --lift: 12, 48, 44;
+        --shadow: rgba(12, 48, 44, .2);
+        --field-opacity: .22;
+    }
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; background: var(--night); }
+
+body {
+    margin: 0;
+    height: 100vh;
+    background: var(--night);
+    color: var(--text);
+    font: 500 16px/1.5 'Manrope', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    position: relative;
+    /* clip, not just hidden: a hidden box can still be scrolled by script. */
+    overflow: clip;
+    -webkit-tap-highlight-color: transparent;
+}
+/* A class that sets display would otherwise beat the hidden attribute. */
+[hidden] { display: none !important; }
+button { -webkit-user-select: none; user-select: none; }
+
+.field {
+    position: fixed;
+    inset: -25%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+        radial-gradient(28% 32% at 24% 20%, color-mix(in srgb, var(--brand) 46%, transparent) 0%, transparent 70%),
+        radial-gradient(28% 32% at 78% 22%, color-mix(in srgb, #2F7FD0 36%, transparent) 0%, transparent 70%),
+        radial-gradient(22% 26% at 50% 52%, color-mix(in srgb, #BFFFF6 18%, transparent) 0%, transparent 70%),
+        radial-gradient(28% 32% at 22% 84%, color-mix(in srgb, #1F8F7A 38%, transparent) 0%, transparent 70%),
+        radial-gradient(28% 32% at 78% 84%, color-mix(in srgb, var(--brand) 36%, transparent) 0%, transparent 70%);
+    filter: blur(46px) saturate(125%);
+    opacity: var(--field-opacity);
+    will-change: transform;
+    animation: drift 48s ease-in-out infinite alternate;
+}
+/* When something goes wrong the whole room says so before you read the line. */
+.field.fail { --brand: var(--ember); opacity: .4; }
+@keyframes drift {
+    from { transform: translate3d(-2%, -1%, 0) scale(1.02); }
+    to   { transform: translate3d(3%, 2%, 0) scale(1.1); }
+}
+
+.wrap {
+    position: relative;
+    z-index: 1;
+    margin: 0 auto;
+    padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+    /* The window itself never scrolls: the bar stays put and only the library under it moves. */
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+}
+/* A home-screen app on iOS lays the page out 62pt short of the screen (812 of 874) and cuts off
+   anything fixed or sized to the window there. 100vh is the real height there, so the body, the glow
+   and the page take that instead (as Cart, Care and Closet do), and the badge is lowered by the
+   same difference. */
+@media (display-mode: standalone) {
+    html { overflow: hidden; }
+    .field { position: absolute; }
+    .wrap { position: absolute; top: 0; left: 0; right: 0; height: 100vh; }
+    html #osmosis-ver { position: absolute; bottom: calc(24px + 100% - 100vh); }
+    .toast { position: absolute; bottom: calc(30px + env(safe-area-inset-bottom) + 100% - 100vh); }
+}
+#pages {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    /* Full window width, so a swipe anywhere scrolls. */
+    margin: 0 calc(50% - 50vw / var(--z));
+    padding: 14px calc(50vw / var(--z) - 50%) calc(56px + env(safe-area-inset-bottom));
+    /* The library fades out under the bar instead of being cut off at a hard line. */
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px);
+    mask-image: linear-gradient(to bottom, transparent, #000 14px);
+}
+#pages::-webkit-scrollbar { display: none; }
+
+h1 { font-size: clamp(28px, 5vw, 36px); font-weight: 800; letter-spacing: -.035em; line-height: 1.1; margin: 0;
+    display: flex; align-items: center; gap: .3em; }
+/* The logo's shape is the app's own favicon, used as a stencil, so a redrawn favicon redraws the header too.
+   The favicon leaves 1/8 of its box as margin, hence the slightly larger box. */
+.logo { height: calc(.8em * 64 / 56); aspect-ratio: 1; margin-inline: calc(.8em * -4 / 56); flex: none;
+    background: var(--brand-ink); -webkit-mask: url(/favicon.svg?v=@OSMOSIS_VERSION@) center / contain no-repeat; mask: url(/favicon.svg?v=@OSMOSIS_VERSION@) center / contain no-repeat; }
+
+/* ── The bar ── the name, and the way to the TV app. It sits above the page: only the library scrolls. */
+.bar {
+    flex: none;
+    position: relative;
+    z-index: 20;
+    padding: calc(clamp(14px, 4vw, 32px) + env(safe-area-inset-top)) 0 2px;
+}
+/* As an iPhone home-screen app, iOS lays its own frosted blur over the top ~98pt of the screen, whatever
+   the page draws there. Nothing on the page turns it off, so there the bar starts 1.75rem lower and the
+   blur only covers plain background. Portrait only: landscape has no status bar to clear. */
+@media (display-mode: standalone) and (orientation: portrait) {
+    .bar { padding-top: calc(clamp(14px, 4vw, 32px) + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
+}
+html.ios-app .bar { padding-top: calc(clamp(14px, 4vw, 32px) + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
+.barline { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; }
+.tools { display: flex; align-items: center; gap: 10px; }
+.tool { width: 44px; height: 44px; margin-right: -8px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--soft);
+    cursor: pointer; touch-action: manipulation; transition: background-color 150ms ease, color 150ms ease; }
+.tool:active { background: rgba(var(--lift), .1); color: var(--text); transition-duration: 60ms; }
+.tool:focus-visible, .round:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
+/* Section names read like the launcher's tile labels: small capitals with a lit pip. */
+h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .2em;
+    text-transform: uppercase;
+    color: var(--soft);
+    margin: 0;
+    padding: 6px 0 12px;
+}
+h2::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: none;
+    background: var(--brand);
+    box-shadow: 0 0 8px var(--brand);
+}
+#all { padding-top: 0; }
+#continue { padding-bottom: 22px; }
+
+/* ── buttons ── glass, except the one you are most likely to want. */
+.btn {
+    font: inherit;
+    font-size: 15px;
+    font-weight: 500;
+    min-height: 46px;
+    padding: 9px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(var(--lift), .13);
+    background: rgba(var(--lift), .06);
+    color: var(--text);
+    cursor: pointer;
+    touch-action: manipulation;
+    text-decoration: none;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    transition: background 200ms ease, border-color 200ms ease, transform 200ms cubic-bezier(.2, .8, .3, 1);
+}
+.btn:active { transform: scale(.985); transition-duration: 90ms; }
+.btn.primary { background: var(--brand); border-color: color-mix(in srgb, var(--brand) 70%, #ffffff); color: var(--on-brand); font-weight: 800; letter-spacing: -.01em; }
+/* Red that can be undone is outlined. */
+.btn.danger { border-color: color-mix(in srgb, var(--ember) 55%, transparent); color: color-mix(in srgb, var(--ember) 72%, var(--text)); background: none; }
+.btn.small { min-height: 44px; padding: 6px 14px; font-size: 14px; flex: none; }
+.btn:disabled { opacity: .5; cursor: default; transform: none; }
+.btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.btn:not(.primary):active { background: rgba(var(--lift), .10); border-color: rgba(var(--lift), .22); transition-duration: 60ms; }
+.round { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; touch-action: manipulation; }
+.round:active { background: rgba(var(--lift), .1); color: var(--text); }
+
+/* ── a problem: a lit strip with a left edge, a shape nothing else here has ── */
+.notice {
+    margin-top: 14px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid color-mix(in srgb, var(--ember) 34%, transparent);
+    border-left: 3px solid var(--ember);
+    background: color-mix(in srgb, var(--ember) 14%, transparent);
+    color: color-mix(in srgb, var(--ember) 65%, var(--text));
+    font-size: 14px;
+}
+.notice:not([hidden]) { animation: stream-fade 200ms ease-out; }
+/* Signed out: the message carries its own way back in. */
+.notice:has(.signin) { display: flex; align-items: center; gap: 12px; padding-block: 6px; }
+.notice .signin { margin-left: auto; flex: none; }
+@keyframes stream-fade { from { opacity: 0; } }
+
+/* ── The library ── posters, two across on a phone. One tile: the picture, and the name under it. */
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
+.rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain;
+    margin: -4px calc(50% - 50vw / var(--z)); padding: 4px calc(50vw / var(--z) - 50%); scroll-padding-inline: calc(50vw / var(--z) - 50%); }
+.rail::-webkit-scrollbar { display: none; }
+.rail .tile { flex: 0 0 min(74%, 300px); scroll-snap-align: start; }
+/* One film half watched: it gets the row to itself. */
+.rail.one .tile { flex-basis: 100%; }
+
+.tile { position: relative; min-width: 0; transition: opacity 180ms ease, transform 180ms ease; }
+.tile.going { opacity: 0; transform: scale(.94); }
+.play { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+    touch-action: manipulation; border-radius: 16px; }
+.play:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.pic { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden;
+    background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--card)), var(--card) 70%);
+    box-shadow: 0 0 0 1px rgba(var(--lift), .08), 0 8px 18px -12px var(--shadow);
+    transition: transform 200ms cubic-bezier(.2, .8, .3, 1); }
+.play:active .pic { transform: scale(.975); transition-duration: 90ms; }
+.pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+/* No picture (yet): a play mark, so the tile still reads as something to press. */
+.pic .mark { position: absolute; inset: 0; display: grid; place-items: center; color: color-mix(in srgb, var(--brand-ink) 70%, transparent); }
+/* What is left, or how long it is: on the picture, where every player puts it. */
+.pic .len { position: absolute; right: 6px; bottom: 6px; padding: 1px 7px; border-radius: 7px; background: rgba(6, 12, 12, .78); color: #F2F7F6;
+    font-size: 12px; font-weight: 700; line-height: 1.5; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+/* How far it was watched: a bar along the foot of the picture, as full as the film is watched. */
+.pic .far { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(6, 12, 12, .55); }
+.pic .far i { display: block; height: 100%; width: var(--p, 0%); background: var(--brand); border-radius: 0 2px 2px 0; }
+.pic:has(.far) .len { bottom: 10px; }
+/* Watched to the end: a tick, and the picture steps back. */
+.pic .seen { position: absolute; top: 6px; right: 6px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--brand); color: var(--on-brand); }
+.tile.done .pic img { opacity: .55; filter: saturate(.5); }
+.name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+    margin-top: 8px; min-height: 2.7em; font-size: 14px; font-weight: 600; line-height: 1.35; letter-spacing: -.012em; overflow-wrap: anywhere; }
+.tile.can .name { padding-right: 36px; }
+/* Rename and delete: three dots at the end of the name, with a full-size touch area. */
+/* Centred on the name's first line: the tile is its picture plus the name's fixed 45.8px. */
+.more { position: absolute; right: -6px; top: calc(100% - 50.5px); width: 44px; height: 44px; display: grid; place-items: center; border: 0; padding: 0; background: none;
+    color: var(--soft); border-radius: 50%; cursor: pointer; touch-action: manipulation; }
+.more:active { background: rgba(var(--lift), .1); color: var(--text); }
+.more:focus-visible { outline: 2px solid var(--brand); outline-offset: -4px; }
+
+/* ── Search ── only once there are enough videos to need it. */
+.search { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 14px; margin-bottom: 18px; border-radius: 14px;
+    border: 1px solid rgba(var(--lift), .12); background: rgba(var(--lift), .06); color: var(--soft); }
+.search:focus-within { border-color: color-mix(in srgb, var(--brand) 60%, transparent); }
+.search input { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: none; color: var(--text); font: inherit; font-size: 16px; }
+.search input::placeholder { color: var(--soft); }
+
+/* ── Nothing here ── in the middle of its space, with the way to fill it. */
+/* The library's room becomes a column while it is empty, so the message stands in the middle of it. */
+#pages:has(> .empty:not([hidden])) { display: flex; flex-direction: column; }
+.empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; color: var(--soft); padding: 24px 0; }
+.empty svg { color: color-mix(in srgb, var(--brand-ink) 80%, transparent); margin-bottom: 8px; }
+.empty b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; color: var(--text); }
+.empty span { font-size: 15px; }
+.empty span:empty { display: none; }
+.empty .btn { margin-top: 14px; }
+
+/* ── A film on its way up ── */
+.up { display: flex; align-items: center; gap: 12px; padding: 10px 6px 10px 14px; margin-bottom: 18px; border-radius: 16px;
+    border: 1px solid rgba(var(--lift), .12); background: rgba(var(--lift), .06); }
+.up-ico { flex: none; color: var(--brand-ink); }
+.up.stuck .up-ico { color: var(--ember); }
+.up-mid { flex: 1; min-width: 0; }
+.up-line { display: flex; align-items: baseline; gap: 10px; font-size: 14px; }
+.up-line b { flex: 1; min-width: 0; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.up-line span { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; font-size: 13px; }
+.up-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(var(--lift), .14); overflow: hidden; }
+.up-bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: var(--brand); transition: width 300ms ease; }
+.up-say { margin-top: 5px; font-size: 13px; color: color-mix(in srgb, var(--ember) 65%, var(--text)); }
+
+/* ── Add ── the one lit button, in the bar beside the name: it never covers a poster. */
+.add { min-width: 44px; height: 44px; padding: 0 16px 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    border: 1px solid color-mix(in srgb, var(--brand) 70%, #ffffff); border-radius: 22px; background: var(--brand); color: var(--on-brand);
+    font: 800 15px/1 'Manrope', system-ui, sans-serif; letter-spacing: -.01em; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation;
+    box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 6px 14px -8px var(--shadow);
+    transition: transform 200ms cubic-bezier(.2, .8, .3, 1); }
+/* The figure of a film going up never changes the button's width. */
+.add span { min-width: 2.4em; text-align: center; }
+.add:active { transform: scale(.96); transition-duration: 90ms; }
+.add:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+
+/* ── A word after something was done, with the way back ── */
+.toast { position: fixed; z-index: 40; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+    display: flex; align-items: center; gap: 4px; min-height: 44px; max-width: calc(100% - 32px); padding: 0 6px 0 16px; border-radius: 22px;
+    font: 600 14px/1.3 'Manrope', system-ui, sans-serif; background: var(--menu-solid); color: var(--text);
+    box-shadow: 0 0 0 1px rgba(var(--lift), .12), 0 12px 32px -10px var(--shadow); animation: stream-fade 180ms ease-out; }
+.toast span { padding-right: 10px; }
+.toast button { min-width: 64px; min-height: 44px; border: 0; background: none; font: inherit; font-weight: 800; color: var(--brand-ink); cursor: pointer; border-radius: 22px; }
+.toast button:active { opacity: .5; }
+
+/* ── Sheets (the fleet's sheet: osmosis-sheet.js moves it) ── */
+/* Above the version tag's layer (2147483000), or the tag draws over them. */
+.scrim { position: fixed; inset: 0; z-index: 2147483100; background: rgba(4, 9, 9, .55); opacity: 0; transition: opacity .28s; }
+.scrim.on { opacity: 1; }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483101; margin: 0 auto; width: min(100%, 640px); max-height: calc(94vh / var(--z, 1)); display: flex; flex-direction: column;
+    /* It hangs on <html>, outside the body, so it brings the body's type with it. */
+    font: 500 16px/1.5 'Manrope', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent;
+    background: var(--menu-solid); color: var(--text); border-radius: 28px 28px 0 0; box-shadow: 0 -10px 40px -20px rgba(0, 0, 0, .4);
+    transform: translateY(100%); transition: transform .32s cubic-bezier(.2, .8, .3, 1); }
+.sheet.on { transform: none; }
+.sheet:focus { outline: none; }
+.sheet .grip { flex: none; padding: 8px 16px 0; touch-action: none; }
+.sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: rgba(var(--lift), .22); margin: 0 auto 4px; }
+.sheet .stop { display: flex; align-items: center; gap: 8px; min-height: 48px; }
+.sheet .stop h3 { flex: 1; margin: 0; font-size: 17px; font-weight: 700; text-align: center; min-width: 0; letter-spacing: -.01em; }
+.sheet .tb { min-width: 76px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; font-size: 17px; color: var(--brand-ink); letter-spacing: -.02em; cursor: pointer; touch-action: manipulation; }
+.sheet .tb.l { text-align: left; }
+.sheet .tb.r { text-align: right; font-weight: 800; }
+.sheet .tb:active { opacity: .5; }
+.sheet .tb:disabled { color: var(--soft); opacity: .6; cursor: default; }
+.sheet .tb:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+.sheet .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px calc(24px + env(safe-area-inset-bottom)); }
+.sheet .notice { margin: 0 0 12px; }
+.sheet label.f { display: block; font-size: 13px; font-weight: 600; color: var(--soft); margin-bottom: 6px; }
+.sheet input.in { width: 100%; height: 48px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(var(--lift), .16); background: rgba(var(--lift), .05);
+    color: var(--text); font: inherit; font-size: 16px; outline: 0; }
+.sheet input.in:focus { border-color: var(--brand); }
+/* What the file is: plain figures, each an icon and its value. */
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 16px 0 20px; padding: 0; list-style: none; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+.facts li { display: flex; align-items: center; gap: 6px; }
+.facts svg { flex: none; }
+.sheet .wide { width: 100%; }
+
+/* The TV app: three steps, each a number, a few words and the thing to type. */
+.steps { list-style: none; margin: 4px 0 18px; padding: 0; display: grid; gap: 10px; }
+.steps li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 4px 12px; align-items: center; padding: 12px 14px; border-radius: 16px; background: rgba(var(--lift), .05); border: 1px solid rgba(var(--lift), .09); }
+.steps .n { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--brand) 22%, transparent); color: var(--brand-ink); font-weight: 800; font-size: 14px; }
+.steps .w { font-size: 15px; font-weight: 600; }
+.steps .v { grid-column: 2; justify-self: start; max-width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(var(--lift), .14); background: rgba(var(--lift), .07);
+    color: var(--text); font: 600 15px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; text-align: left; cursor: pointer; touch-action: manipulation; }
+.steps .v:active { background: rgba(var(--lift), .14); }
+.tvfoot { display: flex; align-items: center; gap: 12px; }
+.tvfoot .ver { flex: 1; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+
+/* ── The player ── over everything, on black, whatever the theme. It hangs on <html>. */
+.player { position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #000; color: #F2F7F6;
+    font: 500 16px/1.4 'Manrope', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent;
+    opacity: 0; transition: opacity 200ms ease; }
+.player.on { opacity: 1; }
+.player .stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
+.player video { width: 100%; height: 100%; max-height: 100%; display: block; background: #000; outline: 0; }
+.player .pbar { flex: none; display: flex; align-items: center; gap: 6px; min-height: 60px;
+    padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left)); }
+.player .close { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: inherit; cursor: pointer; touch-action: manipulation; }
+.player .close:active { background: rgba(255, 255, 255, .26); }
+.player .close:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.player .ptitle { flex: 1; min-width: 0; padding-left: 8px; font-size: 16px; font-weight: 700; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A phone held upright: the film in the upper part, and the way out under it, where the thumb is. */
+@media (max-width: 719px) and (orientation: portrait) {
+    .player { flex-direction: column-reverse; padding-top: max(env(safe-area-inset-top), var(--safe-top-last, 0px)); }
+    .player .pbar { padding-bottom: calc(18px + env(safe-area-inset-bottom)); padding-left: calc(16px + env(safe-area-inset-left)); }
+}
+/* A phone on its side: the film takes the screen; the way out stands beside it, clear of the curved corners. */
+@media (max-height: 520px) and (orientation: landscape) {
+    .player { flex-direction: row; }
+    .player .pbar { flex-direction: column; justify-content: center; min-height: 0; padding: 0 6px 0 max(10px, env(safe-area-inset-left)); }
+    .player .ptitle { display: none; }
+}
+/* This browser cannot play the file: said in its place, with where it does play. */
+.player .cant { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 24px; background: #000; }
+.player .cant svg { color: #7FE9DD; margin-bottom: 8px; }
+.player .cant b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.player .cant span { color: #A9BAB7; font-size: 15px; }
+
+@media (hover: hover) and (pointer: fine) {
+    .btn:not(:disabled):hover { background: rgba(var(--lift), .10); border-color: rgba(var(--lift), .22); }
+    .btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
+    .tool:hover, .round:hover, .more:hover { background: rgba(var(--lift), .1); color: var(--text); }
+    .play:hover .pic { transform: scale(1.015); }
+    .add:hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
+    .sheet .tb:not(:disabled):hover { opacity: .75; }
+    .toast button:hover { opacity: .75; }
+    .steps .v:hover { background: rgba(var(--lift), .12); }
+    .player .close:hover { background: rgba(255, 255, 255, .22); }
+}
+
+/* The bar and the badge stay put while the library changes. */
+::view-transition { pointer-events: none; }
+#osmosis-ver { view-transition-name: tx-badge; }
+
+/* ── Faint shapes where the library will appear, until the first answer, with a soft shine sweeping across ──
+   The same block as every other osmosis app. */
+.ghost { display: contents; pointer-events: none; }
+i.g { display: block; position: relative; overflow: hidden; width: var(--w, 100%); height: var(--h, 14px); border-radius: 7px;
+    background: color-mix(in srgb, currentColor 9%, transparent); }
+i.g.t { height: auto; aspect-ratio: 16 / 9; border-radius: 14px; margin-bottom: calc(8px + 2.7em * 14 / 16); }
+i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; width: 300%;
+    background: linear-gradient(100deg, transparent 30%, color-mix(in srgb, currentColor 9%, transparent) 50%, transparent 70%);
+    animation: ghost 1.6s linear infinite; }
+@keyframes ghost { to { transform: translateX(66.667%); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .field, i.g::after { animation: none; }
+    .tile, .pic, .btn, .add, .up-bar i, .player { transition: none; }
+    .play:active .pic, .btn:active, .add:active { transform: none; }
+}
+
+/* On a phone, what was left half watched is a row of its own: one line of name is enough there. */
+@media (max-width: 719px) {
+    html:not(.tv) .rail .name { -webkit-line-clamp: 1; line-clamp: 1; min-height: 0; }
+    html:not(.tv) .rail .more { top: calc(100% - 31.5px); }
+}
+
+/* ── Tablets and computers: the library uses the width ── by width only, never by how the screen is turned. */
+@media (min-width: 560px) {
+    .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 720px) {
+    .wrap { padding: 0 calc(clamp(24px, 3vw, 48px) + env(safe-area-inset-right)) 0 calc(clamp(24px, 3vw, 48px) + env(safe-area-inset-left)); }
+    .grid { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 24px 18px; }
+    /* What was left half watched sits in the same columns as the library under it, so the two line up. */
+    .rail, .rail.one { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 24px 18px; overflow: visible; margin: 0; padding: 0; }
+    .name { font-size: 15px; }
+    .search { max-width: 420px; }
+    .up { max-width: 560px; }
+}
+@media (min-width: 1120px) {
+    .grid, .rail, .rail.one { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 28px 20px; }
+}
+
+/* Big monitors: the page grows as a whole to fill the screen . The page zoom scales
+   everything except vw and vh, which keep measuring the real screen: anything sized by them is divided by the zoom. */
+@media (min-width: 1800px) and (min-height: 1000px) { html:not(.tv) { zoom: 1.25; --z: 1.25; } }
+@media (min-width: 2160px) and (min-height: 1200px) { html:not(.tv) { zoom: 1.5; --z: 1.5; } }
+@media (min-width: 2520px) and (min-height: 1400px) { html:not(.tv) { zoom: 1.75; --z: 1.75; } }
+@media (min-width: 2880px) and (min-height: 1600px) { html:not(.tv) { zoom: 2; --z: 2; } }
+@media (min-width: 3600px) and (min-height: 2000px) { html:not(.tv) { zoom: 2.5; --z: 2.5; } }
+body, .wrap { height: calc(100vh / var(--z)); }
+@media (display-mode: standalone) { .wrap { height: calc(100vh / var(--z)); } }
+
+/* ── On the TV ── seen from across the room and steered with a remote: drawn for a 960 by 540 screen (the page is
+   scaled to the TV's own size), dark whatever the TV says, everything clear of the edges a TV may cut off, and one
+   lit tile showing where the remote is. */
+html.tv { --night: #0A1211; --text: #EAF3F1; --soft: #9DB0AD; --card: #162120; --menu-solid: #172322; --lift: 255, 255, 255; --shadow: rgba(0, 0, 0, .5);
+    --brand-ink: var(--brand); color-scheme: dark; background: #0A1211; }
+html.tv body { cursor: none; }
+html.tv .field, html.tv .add, html.tv .tool, html.tv .more, html.tv .search, html.tv .up, html.tv #osmosis-ver, html.tv .toast { display: none !important; }
+html.tv .wrap { padding: 27px 48px 0; }
+html.tv .bar { padding: 0 0 6px; }
+html.tv h1 { font-size: 26px; }
+html.tv .barline { min-height: 36px; }
+html.tv #pages { margin: 0 -48px; padding: 14px 48px 60px; scroll-padding: 60px 0; }
+html.tv h2 { font-size: 12px; padding: 6px 0 12px; }
+html.tv #continue { padding-bottom: 18px; }
+html.tv .grid, html.tv .rail, html.tv .rail.one { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 20px; overflow: visible; margin: 0; padding: 0; }
+html.tv .name { font-size: 15px; min-height: 2.7em; padding-right: 0; color: var(--soft); transition: color 150ms ease; }
+html.tv .pic { transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
+html.tv .play { outline: 0; }
+html.tv .play:focus .pic { transform: scale(1.07); box-shadow: 0 0 0 3px var(--brand), 0 14px 30px -10px rgba(0, 0, 0, .8), 0 0 34px -4px color-mix(in srgb, var(--brand) 60%, transparent); }
+html.tv .play:focus .name { color: var(--text); }
+html.tv .pic .len { font-size: 13px; }
+html.tv .empty b { font-size: 26px; }
+html.tv .empty span { font-size: 17px; }
+/* A newer TV app is waiting: one wide button above the library. */
+.tvnew { display: none; }
+html.tv .tvnew { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 0 18px; margin-bottom: 18px; border-radius: 14px; border: 0;
+    background: rgba(255, 255, 255, .07); color: var(--text); font: 700 16px/1.2 'Manrope', system-ui, sans-serif; text-align: left; outline: 0;
+    transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
+html.tv .tvnew svg { color: var(--brand); flex: none; }
+html.tv .tvnew span { color: var(--soft); font-weight: 600; margin-left: auto; font-variant-numeric: tabular-nums; }
+html.tv .tvnew:focus { transform: scale(1.015); box-shadow: 0 0 0 3px var(--brand), 0 0 34px -4px color-mix(in srgb, var(--brand) 60%, transparent); }
+html.tv .player .pbar { padding: 27px 48px 8px; }
+html.tv .player .close { display: none; }
+html.tv .player .ptitle { font-size: 20px; padding-left: 0; }
