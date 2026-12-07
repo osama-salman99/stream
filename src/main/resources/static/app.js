@@ -410,8 +410,8 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         noteLeft(v.id, pos, dur, ended);
       }
       clearTimeout(me.wait);
-      // What shows closes first; the film is let go of after the fade. An iPhone can take seconds to let go of a
-      // film that is still loading, and the player then stood frozen with its button pressed.
+      // What shows closes first; the film is let go of after the fade, so a slow release never holds the player
+      // on screen.
       try { video.pause(); } catch (e) {}
       document.removeEventListener('keydown', keys, true);
       layer.classList.remove('on');
