@@ -256,6 +256,49 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     return t;
   }
 
+  // Whether this browser can play a file of this kind (MKV and the like only play in the TV app).
+  var probe = null;
+  function playsHere(v) {
+    if (TV) { return true; }
+    try { probe = probe || document.createElement('video'); return !v.type || probe.canPlayType(v.type) !== ''; } catch (e) { return true; }
+  }
+  // The film to watch next: the one left half-way most lately, else the newest not yet seen. One this browser
+  // cannot play comes only when nothing else is left.
+  function upNext(videos) {
+    var going = videos.filter(started).sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); });
+    var fresh = videos.filter(function (v) { return v.ready !== false && !v.finished && !started(v); })
+      .sort(function (a, b) { return (b.addedAt || 0) - (a.addedAt || 0); });
+    var all = going.concat(fresh);
+    return all.filter(playsHere)[0] || all[0] || null;
+  }
+  var heroVideo = null;
+  function drawHero(v) {
+    heroVideo = v;
+    var box = $('hero');
+    box.hidden = !v;
+    if (!v) { return; }
+    var go = started(v);
+    if (box.dataset.id !== String(v.id) || box.dataset.poster !== (v.poster || '')) {
+      box.dataset.id = v.id;
+      box.dataset.poster = v.poster || '';
+      var pic = $('hero-img');
+      pic.replaceChildren();
+      if (v.poster) { var img = el('img'); img.alt = ''; img.decoding = 'async'; img.src = v.poster; pic.appendChild(img); }
+      else { var mark = el('span', 'mark'); mark.innerHTML = PLAY; pic.appendChild(mark); }
+    }
+    $('hero-name').textContent = v.title;
+    $('hero-open').setAttribute('aria-label', (go ? 'Continue ' : 'Play ') + v.title);
+    $('hero-play-text').textContent = go ? 'Resume' : 'Play';
+    var far = $('hero-far');
+    far.hidden = !v.duration;
+    far.classList.toggle('going', go);
+    if (v.duration) {
+      $('hero-fill').style.setProperty('--p', (go ? Math.max(3, Math.min(100, v.position / v.duration * 100)) : 0).toFixed(1) + '%');
+      $('hero-time').textContent = go ? left(v.duration - v.position) : clock(v.duration);
+    }
+    $('hero-tv').setAttribute('aria-label', 'Play ' + v.title + ' on the TV');
+  }
+
   function render() {
     if (!data) { return; }
     var kept = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
@@ -263,14 +306,19 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     var q = query.trim().toLowerCase();
     var shown = q ? videos.filter(function (v) { return v.title.toLowerCase().indexOf(q) >= 0; }) : videos;
     // Half-watched films first, the one watched last in front.
-    var going = q ? [] : videos.filter(started).sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); }).slice(0, TV ? 4 : 6);
+    var next = q || TV ? null : upNext(videos);
+    drawHero(next);
+    // The film up next is not offered a second time under Continue.
+    var going = q ? [] : videos.filter(function (v) { return started(v) && v !== next; })
+      .sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); }).slice(0, TV ? 4 : 6);
 
     var rail = $('rail'), grid = $('grid');
     rail.replaceChildren.apply(rail, going.map(function (v) { return tile(v, 'c'); }));
-    rail.classList.toggle('one', going.length === 1);
+    // Alone under Continue it takes the row, unless the film up next is already shown large above it.
+    rail.classList.toggle('one', going.length === 1 && !next);
     $('continue').hidden = !going.length;
     grid.replaceChildren.apply(grid, shown.map(function (v) { return tile(v, 'a'); }));
-    $('all-h').hidden = !going.length || !shown.length;
+    $('all-h').hidden = !(going.length || next) || !shown.length;
     $('all').hidden = !shown.length;
 
     // Search shows up once the library is long enough to need it; it never comes or goes while it is in use.
@@ -734,6 +782,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     if (TV || !data) { return; }
     var p = tvPlaying(), v = p && videoOf(p.id);
     var online = !!(tvNow && tvNow.online);
+    $('hero-tv').hidden = !online || !data.canEdit;
     var btn = $('tv');
     btn.classList.toggle('live', online);
     btn.setAttribute('aria-label', online ? 'TV, on' : 'TV');
@@ -1078,6 +1127,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     else if (e.key === 'Escape') { if (q.value) { q.value = ''; query = ''; render(); } else { q.blur(); } }
   });
   $('tv').addEventListener('click', openTv);
+  $('hero-open').addEventListener('click', function () { if (heroVideo) { play(heroVideo); } });
+  $('hero-play').addEventListener('click', function () { if (heroVideo) { play(heroVideo); } });
+  $('hero-tv').addEventListener('click', function () { if (heroVideo) { tvPlay(heroVideo); openTv(); } });
   $('ontv-open').addEventListener('click', openTv);
   $('ontv-pp').addEventListener('click', function () { var p = tvPlaying(); if (p) { tvPause(p.playing); } });
 

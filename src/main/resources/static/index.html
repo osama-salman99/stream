@@ -113,6 +113,19 @@
       <button class="round" id="up-stop" type="button" aria-label="Stop the upload"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
     </div>
 
+    <!-- The film to watch next, large: the one left half-way, else the newest not yet seen. -->
+    <section class="hero" id="hero" aria-label="Up next" hidden>
+      <button class="hero-pic" id="hero-open" type="button"><span class="hero-img" id="hero-img"></span></button>
+      <div class="hero-side">
+        <b class="hero-name" id="hero-name"></b>
+        <div class="hero-far" id="hero-far"><span class="hero-bar"><i id="hero-fill"></i></span><span class="hero-time" id="hero-time"></span></div>
+        <div class="hero-acts">
+          <button class="btn primary hero-play" id="hero-play" type="button"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg><span id="hero-play-text">Play</span></button>
+          <button class="btn hero-tv" id="hero-tv" type="button" hidden><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.5 20h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>On TV</span></button>
+        </div>
+      </div>
+    </section>
+
     <label class="search" id="search" hidden>
       <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m16 16 4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
       <input id="q" type="search" placeholder="Search videos" aria-label="Search videos" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false">

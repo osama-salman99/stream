@@ -219,6 +219,33 @@ h2::before {
 /* One film half watched: it gets the row to itself. */
 .rail.one .tile { flex-basis: 100%; }
 
+/* ── Up next ── the film to watch next, large: its picture is the button; under it (beside it on a wider screen)
+   its name, how far it is, Play and, while the TV app is open, On TV. */
+.hero { margin-bottom: 26px; }
+.hero-pic { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; cursor: pointer; touch-action: manipulation;
+    border-radius: 20px; }
+.hero-img { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: 20px; overflow: hidden;
+    background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--card)), var(--card) 70%);
+    box-shadow: 0 0 0 1px rgba(var(--lift), .08), 0 18px 36px -20px var(--shadow);
+    transition: transform 200ms cubic-bezier(.2, .8, .3, 1); }
+.hero-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-img .mark { position: absolute; inset: 0; display: grid; place-items: center; color: color-mix(in srgb, var(--brand-ink) 70%, transparent); }
+.hero-pic:active .hero-img { transform: scale(.985); transition-duration: 90ms; }
+.hero-pic:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.hero-side { display: grid; gap: 10px; padding-top: 14px; }
+.hero-name { font-size: 20px; font-weight: 800; letter-spacing: -.022em; line-height: 1.2; overflow-wrap: anywhere;
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.hero-far { display: flex; align-items: center; gap: 12px; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
+.hero-far[hidden] { display: none; }
+.hero-bar { display: none; flex: 1; max-width: 220px; height: 4px; border-radius: 2px; background: rgba(var(--lift), .14); overflow: hidden; }
+.hero-far.going .hero-bar { display: block; }
+.hero-bar i { display: block; height: 100%; width: var(--p, 0%); background: var(--brand); border-radius: 2px; }
+.hero-acts { display: flex; gap: 10px; padding-top: 2px; }
+.hero-acts .btn { min-height: 50px; font-size: 16px; }
+.hero-play { flex: 1; }
+.hero-tv { flex: none; padding: 9px 18px; }
+.hero-tv svg { color: var(--brand-ink); }
+
 .tile { position: relative; min-width: 0; transition: opacity 180ms ease, transform 180ms ease; }
 .tile.going { opacity: 0; transform: scale(.94); }
 .play { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
@@ -459,6 +486,7 @@ h2::before {
     .ontv-open:hover .ontv-line b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(var(--lift), .35); }
     .rkey:not(.big):hover, .rrow:hover { background: rgba(var(--lift), .1); }
     .rkey.big:hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
+    .hero-pic:hover .hero-img { transform: scale(1.012); }
 }
 
 /* The bar and the badge stay put while the library changes. */
@@ -479,7 +507,7 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
 
 @media (prefers-reduced-motion: reduce) {
     .field, i.g::after { animation: none; }
-    .tile, .pic, .btn, .add, .up-bar i, .player, .ontv-bar i, .rkey, .rrow { transition: none; }
+    .tile, .pic, .btn, .add, .up-bar i, .player, .ontv-bar i, .rkey, .rrow, .hero-img { transition: none; }
     .rkey:active { transform: none; }
     .play:active .pic, .btn:active, .add:active { transform: none; }
 }
@@ -502,6 +530,12 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     .name { font-size: 15px; }
     .search { max-width: 420px; }
     .up, .ontv { max-width: 560px; }
+    /* Up next: the picture on the left, its name and buttons beside it. */
+    .hero { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(240px, 1fr); gap: clamp(20px, 3vw, 44px); align-items: center; margin-bottom: 34px; }
+    .hero-side { padding-top: 0; gap: 14px; }
+    .hero-name { font-size: clamp(22px, 2.4vw, 32px); }
+    .hero-acts { flex-wrap: wrap; }
+    .hero-play { flex: 0 1 200px; }
 }
 @media (min-width: 1120px) {
     .grid, .rail, .rail.one { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 28px 20px; }
@@ -523,7 +557,7 @@ body, .wrap { height: calc(100vh / var(--z)); }
 html.tv { --night: #0A1211; --text: #EAF3F1; --soft: #9DB0AD; --card: #162120; --menu-solid: #172322; --lift: 255, 255, 255; --shadow: rgba(0, 0, 0, .5);
     --brand-ink: var(--brand); color-scheme: dark; background: #0A1211; }
 html.tv body { cursor: none; }
-html.tv .field, html.tv .add, html.tv .tool, html.tv .more, html.tv .search, html.tv .up, html.tv .ontv, html.tv #osmosis-ver, html.tv .toast { display: none !important; }
+html.tv .hero, html.tv .field, html.tv .add, html.tv .tool, html.tv .more, html.tv .search, html.tv .up, html.tv .ontv, html.tv #osmosis-ver, html.tv .toast { display: none !important; }
 html.tv .wrap { padding: 27px 48px 0; }
 html.tv .bar { padding: 0 0 6px; }
 html.tv h1 { font-size: 26px; }
