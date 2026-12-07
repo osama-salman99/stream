@@ -376,14 +376,27 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     video.addEventListener('pause', function () { if (!me.closed && !video.ended) { send(false); } });
     // Watched to the end: it is marked watched and the library comes back, since there is nothing left to see here.
     video.addEventListener('ended', function () { shut(true); });
-    video.addEventListener('error', function () {
-      if (me.closed || !video.error) { return; }
-      var cant = el('div', 'cant');
-      cant.innerHTML = '<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><rect x="9" y="12" width="46" height="31" rx="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M26 22l12 12M38 22 26 34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M23 52h18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
-      cant.appendChild(el('b', null, navigator.onLine === false ? 'No connection' : 'Can’t play here'));
-      cant.appendChild(el('span', null, navigator.onLine === false ? '' : 'This file plays in the TV app.'));
-      stage.appendChild(cant);
+    // "Can't play here": shown when the browser says so, and also when it says nothing. An iPhone given an MKV file
+    // reports no fault and keeps loading for ever, so a kind the browser itself calls unplayable gets five seconds
+    // to prove otherwise (Chrome does play some MKV files) before the page says it. If the film arrives after all,
+    // the words go.
+    function cant() {
+      if (me.closed || me.cant) { return; }
+      var box = el('div', 'cant');
+      box.innerHTML = '<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><rect x="9" y="12" width="46" height="31" rx="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M26 22l12 12M38 22 26 34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M23 52h18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+      box.appendChild(el('b', null, navigator.onLine === false ? 'No connection' : 'Can’t play here'));
+      box.appendChild(el('span', null, navigator.onLine === false ? '' : 'This file plays in the TV app.'));
+      stage.appendChild(box);
+      me.cant = box;
       me.failed = true;
+    }
+    video.addEventListener('error', function () { if (video.error) { cant(); } });
+    var known = '';
+    try { known = video.canPlayType(v.type || ''); } catch (e) {}
+    if (!known) { me.wait = setTimeout(function () { if (!video.readyState && !video.error) { cant(); } }, 5000); }
+    video.addEventListener('loadedmetadata', function () {
+      clearTimeout(me.wait);
+      if (me.cant && !video.error) { me.cant.remove(); me.cant = null; me.failed = false; }
     });
 
     function shut(ended) {
@@ -395,6 +408,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         saveLeft(v.id, pos, dur, true);
         noteLeft(v.id, pos, dur, ended);
       }
+      clearTimeout(me.wait);
       try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
       document.removeEventListener('keydown', keys, true);
       layer.classList.remove('on');
