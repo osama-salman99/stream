@@ -409,10 +409,15 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         noteLeft(v.id, pos, dur, ended);
       }
       clearTimeout(me.wait);
-      try { video.pause(); video.removeAttribute('src'); video.load(); } catch (e) {}
+      // What shows closes first; the film is let go of after the fade. An iPhone can take seconds to let go of a
+      // film that is still loading, and the player then stood frozen with its button pressed.
+      try { video.pause(); } catch (e) {}
       document.removeEventListener('keydown', keys, true);
       layer.classList.remove('on');
-      setTimeout(function () { layer.remove(); }, 220);
+      setTimeout(function () {
+        try { video.removeAttribute('src'); video.load(); } catch (e) {}
+        layer.remove();
+      }, 220);
       if (TV) { focusOn(document.querySelector('[data-key="' + (me.from && me.from.dataset ? me.from.dataset.key : '') + '"]') || firstStop(), true); }
       else if (me.from && me.from.isConnected && me.from.focus) { me.from.focus({ preventScroll: true }); }
       // The server's own word on where it stands, a moment later.
