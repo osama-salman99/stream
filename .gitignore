@@ -4,3 +4,13 @@ build/
 data/
 .idea/
 *.iml
+tv/local.properties
+tv/**/build/
+tv/.gradle/
+*.jks
+*.keystore
+# The TV app's emulator check (tv/check) leaves these in the top folder.
+one.apk
+two.apk
+tv-check-out/
+tv-check-srv/

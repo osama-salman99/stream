@@ -222,6 +222,7 @@ h2::before {
     touch-action: manipulation; border-radius: 16px; }
 .play:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .pic { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden;
+    background: var(--card);
     background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--card)), var(--card) 70%);
     box-shadow: 0 0 0 1px rgba(var(--lift), .08), 0 8px 18px -12px var(--shadow);
     transition: transform 200ms cubic-bezier(.2, .8, .3, 1); }
@@ -394,6 +395,7 @@ h2::before {
    The same block as every other osmosis app. */
 .ghost { display: contents; pointer-events: none; }
 i.g { display: block; position: relative; overflow: hidden; width: var(--w, 100%); height: var(--h, 14px); border-radius: 7px;
+    background: rgba(128, 128, 128, .16);
     background: color-mix(in srgb, currentColor 9%, transparent); }
 i.g.t { height: auto; aspect-ratio: 16 / 9; border-radius: 14px; margin-bottom: calc(8px + 2.7em * 14 / 16); }
 i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; width: 300%;
@@ -458,7 +460,7 @@ html.tv .grid, html.tv .rail, html.tv .rail.one { display: grid; grid-template-c
 html.tv .name { font-size: 15px; min-height: 2.7em; padding-right: 0; color: var(--soft); transition: color 150ms ease; }
 html.tv .pic { transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
 html.tv .play { outline: 0; }
-html.tv .play:focus .pic { transform: scale(1.07); box-shadow: 0 0 0 3px var(--brand), 0 14px 30px -10px rgba(0, 0, 0, .8), 0 0 34px -4px color-mix(in srgb, var(--brand) 60%, transparent); }
+html.tv .play:focus .pic { transform: scale(1.07); box-shadow: 0 0 0 3px var(--brand), 0 14px 30px -10px rgba(0, 0, 0, .8), 0 0 34px -4px rgba(63, 217, 203, .6); }
 html.tv .play:focus .name { color: var(--text); }
 html.tv .pic .len { font-size: 13px; }
 html.tv .empty b { font-size: 26px; }
@@ -470,7 +472,7 @@ html.tv .tvnew { display: flex; align-items: center; gap: 12px; width: 100%; min
     transition: transform 150ms ease-out, box-shadow 150ms ease-out; }
 html.tv .tvnew svg { color: var(--brand); flex: none; }
 html.tv .tvnew span { color: var(--soft); font-weight: 600; margin-left: auto; font-variant-numeric: tabular-nums; }
-html.tv .tvnew:focus { transform: scale(1.015); box-shadow: 0 0 0 3px var(--brand), 0 0 34px -4px color-mix(in srgb, var(--brand) 60%, transparent); }
+html.tv .tvnew:focus { transform: scale(1.015); box-shadow: 0 0 0 3px var(--brand), 0 0 34px -4px rgba(63, 217, 203, .6); }
 html.tv .player .pbar { padding: 27px 48px 8px; }
 html.tv .player .close { display: none; }
 html.tv .player .ptitle { font-size: 20px; padding-left: 0; }

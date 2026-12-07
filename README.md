@@ -51,6 +51,38 @@ nothing private (it is a window onto this site, which still asks for the sign-in
 `window.StreamTV` (play with the TV's own player, install an update) and the app calls `window.streamTv` back (where
 the film stands, the Back button, an update's progress).
 
+The app itself is in `tv/` (Android TV 8 and newer; made for a TV on Android TV 12). It is one screen: this site in
+the TV's built-in browser, and over it the TV's own player (ExoPlayer) for the films. It opens nothing but this site
+and the sign-in page, and it only plays files and fetches updates from this site.
+
+**The remote.** Arrows move the lit poster, OK plays. In a film: OK pauses and plays, Right jumps 30 seconds on,
+Left 10 back (hold to keep jumping), Up or Down brings the player's buttons, Back closes the film and remembers the
+place. Back on the library leaves the app.
+
+**Putting it on the TV, once.** On the TV install "Downloader" (by AFTVnews) from the Play Store, open it and type
+`stream.example.test/tv.apk`. The TV asks once to allow installs from Downloader. Open Stream; the account name
+`tv` is filled in, type its password. The TV asks for it again every 90 days. Later versions arrive by
+themselves: the library shows "Update the app" and the TV asks to confirm (the first time it also asks to allow
+installs from Stream).
+
+**Building, checking, publishing.**
+
+```
+cd /home/coder/stream/tv && ANDROID_HOME=/home/coder/android-sdk JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew clean assembleDebug assembleRelease --parallel
+gh workflow run tv-check.yml        # tries it on an Android TV 12 emulator, remote keys only
+tv/publish.sh                       # after raising versionCode and versionName in tv/app/build.gradle
+```
+
+The check (`tv/check/`) runs on GitHub's own machine, because the emulator needs a processor feature the VPS lacks.
+It opens the real sign-in page signed out, then works against a test copy of Stream it starts beside the emulator
+with made-up videos and a sign-in key of its own: the real site is never signed in to and no secret is involved.
+Its screenshots and its PASS and FAIL lines are kept with the run as `tv-check`.
+
+`publish.sh` builds the app here, signs it on the VPS and puts it under `/opt/stream/data/app`. The signing key
+exists on the VPS only (made on the first publish) and is not backed up. A TV only
+takes an update signed with the key of the app it has, so if the key is lost: `tv/publish.sh --new-key`, then remove
+the app from the TV once and install it afresh. Nothing else is lost with it.
+
 ## Where things live
 
 | What | Where |

@@ -1,0 +1,43 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace = 'work.osmosis.stream.tv'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'work.osmosis.stream.tv'
+        // Android TV 8 and newer. The TV this was made for runs Android TV 12 (API 31).
+        minSdk = 26
+        targetSdk = 34
+        // Raise both for every published version: the page offers "Update the app" when the published
+        // versionCode is higher than the one running (publish.sh reads them from here).
+        versionCode = 1
+        versionName = '1.0'
+        // The emulator check builds a second copy numbered higher, to try the app updating itself.
+        if (project.hasProperty('testVersionCode')) {
+            versionCode = project.property('testVersionCode') as int
+        }
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
+}
+
+dependencies {
+    // The TV's own player: plays MP4, WebM and MKV, with HEVC and surround sound where the TV can.
+    implementation 'androidx.media3:media3-exoplayer:1.11.1'
+    implementation 'androidx.media3:media3-ui:1.11.1'
+}

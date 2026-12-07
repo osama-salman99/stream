@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Stream</string>
+    <string name="offline_title">Can\'t reach Stream</string>
+    <string name="offline_hint">Check the TV\'s internet connection.</string>
+    <string name="offline_retry">Try again</string>
+    <string name="trouble_title">Can\'t play this video</string>
+    <string name="trouble_hint">Press Back to return to your videos.</string>
+</resources>

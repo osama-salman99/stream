@@ -1,0 +1,4 @@
+// Stream's Android TV app. It is its own build, apart from the server's one in the folder above.
+plugins {
+    id 'com.android.application' version '9.5.3' apply false
+}
