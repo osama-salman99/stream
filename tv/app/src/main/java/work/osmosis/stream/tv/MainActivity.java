@@ -220,6 +220,11 @@ public class MainActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setSupportMultipleWindows(false);
         s.setTextZoom(100);
+        // Dark pages, like the app itself: the sign-in page follows the TV's setting, and on a TV whose built-in
+        // browser is old that setting reads "light" unless it is told. Newer ones take it from the app's dark theme.
+        if (Build.VERSION.SDK_INT >= 29 && Build.VERSION.SDK_INT < 33) {
+            darkPages(s);
+        }
         // The page lays itself out for a TV when it sees this name, and shows "Update the app" from its number.
         s.setUserAgentString(s.getUserAgentString() + " StreamTV/" + BuildConfig.VERSION_CODE);
         CookieManager.getInstance().setAcceptCookie(true);
@@ -343,6 +348,11 @@ public class MainActivity extends Activity {
                 }
             }, 400);
         });
+    }
+
+    @SuppressWarnings("deprecation")
+    private static void darkPages(WebSettings s) {
+        s.setForceDark(WebSettings.FORCE_DARK_ON);
     }
 
     // ── Stream cannot be reached ──
