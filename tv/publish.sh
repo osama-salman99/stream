@@ -22,7 +22,8 @@ code="$(sed -n "s/^ *versionCode = \([0-9][0-9]*\) *$/\1/p" app/build.gradle | h
 name="$(sed -n "s/^ *versionName = '\([0-9A-Za-z._-]*\)' *$/\1/p" app/build.gradle | head -1)"
 [ -n "$code" ] && [ -n "$name" ] || { echo "Could not read versionCode and versionName from app/build.gradle."; exit 1; }
 
-published="$(ssh server 'cat /opt/stream/data/app/app.json 2>/dev/null' | sed -n 's/.*"versionCode" *: *\([0-9][0-9]*\).*/\1/p')"
+# (Nothing published yet is not a fault: the first publish finds no file here.)
+published="$(ssh server 'cat /opt/stream/data/app/app.json 2>/dev/null || true' | sed -n 's/.*"versionCode" *: *\([0-9][0-9]*\).*/\1/p')"
 if [ -n "$published" ] && [ "$code" -le "$published" ]; then
   echo "Version $code is not newer than the published one ($published): raise versionCode and versionName in app/build.gradle."
   exit 1
