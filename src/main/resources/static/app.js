@@ -213,7 +213,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     if (v.poster) {
       var img = el('img');
       img.alt = '';
-      img.loading = 'lazy';
+      // On the TV every poster is fetched at once: a library drawn before the TV showed the page (it was still
+      // behind "Can't reach Stream") kept its lazy posters blank.
+      img.loading = TV ? 'eager' : 'lazy';
       img.decoding = 'async';
       img.src = v.poster;
       pic.appendChild(img);

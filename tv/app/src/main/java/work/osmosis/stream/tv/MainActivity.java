@@ -351,8 +351,10 @@ public class MainActivity extends Activity {
         loadFailed = true;
         retry.setAlpha(1f);
         if (offline.getVisibility() != View.VISIBLE) {
+            // The page stays where it is, under this screen: a page drawn while hidden left its posters blank
+            // once it was shown again. It only gives up the remote, so the arrows cannot wander onto it.
             offline.setVisibility(View.VISIBLE);
-            web.setVisibility(View.INVISIBLE);
+            web.setFocusable(false);
             retry.requestFocus();
         }
         main.removeCallbacks(retryByItself);
@@ -365,7 +367,8 @@ public class MainActivity extends Activity {
         main.removeCallbacks(retryByItself);
         if (offline.getVisibility() == View.VISIBLE) {
             offline.setVisibility(View.GONE);
-            web.setVisibility(View.VISIBLE);
+            web.setFocusable(true);
+            web.setFocusableInTouchMode(true);
             web.requestFocus();
         }
     }
