@@ -17,6 +17,8 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -208,7 +210,7 @@ public class TvRemote {
             try {
                 tv.line().send(SseEmitter.event().name("command").data(event, MediaType.APPLICATION_JSON));
                 heard++;
-            } catch (IOException | IllegalStateException e) {
+            } catch (IOException | RuntimeException e) {
                 drop(tv);
             }
         }
@@ -238,7 +240,8 @@ public class TvRemote {
         for (Tv tv : List.copyOf(tvs.values())) {
             try {
                 tv.line().send(SseEmitter.event().comment("beat"));
-            } catch (IOException | IllegalStateException e) {
+            } catch (IOException | RuntimeException e) {
+                // Any failure drops that line only: an exception let out here would stop the beats for good.
                 drop(tv);
             }
         }
@@ -247,6 +250,15 @@ public class TvRemote {
     /** How many TVs are listening (for the tests). */
     int listening() {
         return tvs.size();
+    }
+
+    /**
+     * A new release is on its way in: the TVs' lines are closed first, so the web server's graceful stop does not
+     * wait 30 s on them while the phone already talks to the new copy (the TVs reconnect to it at once).
+     */
+    @EventListener(ContextClosedEvent.class)
+    void closing() {
+        close();
     }
 
     @PreDestroy
