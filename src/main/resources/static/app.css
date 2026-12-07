@@ -132,7 +132,7 @@ h1 { font-size: clamp(28px, 5vw, 36px); font-weight: 800; letter-spacing: -.035e
 html.ios-app .bar { padding-top: calc(clamp(14px, 4vw, 32px) + max(env(safe-area-inset-top), var(--safe-top-last, 0px)) + 1.75rem); }
 .barline { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; }
 .tools { display: flex; align-items: center; gap: 10px; }
-.tool { width: 44px; height: 44px; margin-right: -8px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--soft);
+.tool { width: 44px; height: 44px; margin-right: -13px; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--soft);
     cursor: pointer; touch-action: manipulation; transition: background-color 150ms ease, color 150ms ease; }
 .tool:active { background: rgba(var(--lift), .1); color: var(--text); transition-duration: 60ms; }
 .tool:focus-visible, .round:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
