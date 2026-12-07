@@ -36,7 +36,8 @@ focus_named() { js "(function(){var b=[].find.call(document.querySelectorAll('#p
 texts() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml"; python3 tv/check/ui.py texts "$OUT/ui.xml"; }
 tap() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml"; local at; at="$(python3 tv/check/ui.py find "$OUT/ui.xml" "$1")" || return 1; adb shell input tap $at; }
 version() { adb shell dumpsys package "$PKG" | grep -o 'versionCode=[0-9]*' | head -1; }
-front() { adb shell dumpsys activity activities | grep -i 'resumedactivity' | grep -c "$PKG"; }
+# 1 while the app is the one on screen (the TV lists it on one line or two, depending on its version).
+front() { if adb shell dumpsys activity activities | grep -i 'resumedactivity' | grep -q "$PKG"; then echo 1; else echo 0; fi; }
 
 adb logcat -G 16M
 adb logcat -c
@@ -57,6 +58,7 @@ sleep 5
 shot 01-sign-in
 same "the TV's account name is filled in" "$(js "document.getElementById('u').value")" "tv"
 same "the password field is ready for typing" "$(js "document.activeElement.id")" "p"
+same "the sign-in page is dark, like the app" "$(js "matchMedia('(prefers-color-scheme: dark)').matches")" "true"
 note "keyboard on screen" "$(adb shell dumpsys input_method | grep -o 'mInputShown=[a-z]*' | head -1)"
 note "browser" "$(js "navigator.userAgent")"
 adb shell am force-stop "$PKG"
@@ -169,6 +171,8 @@ note "what the TV asks first" "$(texts | tr '\n' '|')"
 # A TV asks once whether this app may install apps at all; the owner answers that in Settings. Here: allowed for them.
 if [ "$(version)" != "versionCode=2" ] && ! texts | grep -Eiq '^(update|install)$'; then
   note "the TV wants its owner to allow installs from Stream first" "yes"
+  tap '^cancel$' || true
+  sleep 1
   adb shell appops set "$PKG" REQUEST_INSTALL_PACKAGES allow
   adb shell am force-stop "$PKG"
   mark; start_copy
@@ -196,7 +200,7 @@ shot 15-updated
 
 say "No connection"
 adb shell am force-stop "$PKG"
-mark; start --es stream http://10.0.2.2:9
+mark; start --es stream http://10.0.2.2:18399
 seen "page did not load" 30; yes "with Stream out of reach the app notices" $?
 sleep 2
 shot 16-no-connection
@@ -207,7 +211,9 @@ mark; start --es stream "$COPY"
 seen "page: 10.0.2.2$" 60; yes "with Stream back the library returns" $?
 sleep 5
 shot 17-back-online
-same "and the library is shown" "$(js "document.querySelectorAll('#pages .play').length")" "6"
+same "and the library is shown" "$(js "document.querySelectorAll('#grid .play').length")" "6"
+posters="(function(){var a=document.querySelectorAll('#pages .play img'),n=[].filter.call(a,function(i){return i.complete&&i.naturalWidth>0}).length;return n===a.length&&n>=6?'all':n+' of '+a.length})()"
+same "with its posters" "$(js "$posters")" "all"
 
 say "Done"
 kill "$LOGCAT" 2>/dev/null
