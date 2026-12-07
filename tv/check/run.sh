@@ -2,8 +2,8 @@
 # The TV app, tried on an Android TV 12 emulator the way its owner will use it: with the remote's keys only.
 # It installs a test build, opens the real sign-in page (signed out), then works against a test copy of Stream
 # (server.sh): moving through the library, playing, jumping, pausing, leaving and resuming a film, a film that ends,
-# an MKV file, updating itself to a newer build, and losing the connection. Every step leaves a screenshot and a
-# PASS or FAIL line in tv-check-out/; the run fails when any line says FAIL.
+# an MKV file, updating itself to a newer build, losing the connection, and the screen staying awake through a
+# film. Every step leaves a screenshot and a PASS or FAIL line in tv-check-out/; the run fails when any line says FAIL.
 #
 # Needs: a running emulator on adb, one.apk and two.apk (the same test build, two a version higher) and the test
 # copy's folder tv-check-srv/, all in the repo's top folder. The workflow "TV app check" sets these up.
@@ -14,6 +14,9 @@ SRV=tv-check-srv
 PKG=work.osmosis.stream.tv
 COPY=http://10.0.2.2:18330
 COOKIE="$(cat "$SRV/cookie")"
+# The test build carries the app's own number; the second build (two.apk) is one higher, the workflow builds it so.
+BASE="$(sed -n 's/^ *versionCode = \([0-9]*\)$/\1/p' tv/app/build.gradle | head -1)"
+NEXT=$((BASE + 1))
 rm -rf "$OUT"; mkdir -p "$OUT"
 : > "$OUT/results.txt"
 
@@ -201,12 +204,12 @@ same "Back on the library leaves the app" "$(front)" "0"
 
 say "A newer app is offered and installs"
 cp two.apk "$SRV/data/app/stream-tv.apk"
-echo '{"versionCode": 3, "versionName": "1.2"}' > "$SRV/data/app/app.json"
-same "before the update the TV has version 2" "$(version)" "versionCode=2"
+echo "{\"versionCode\": $NEXT, \"versionName\": \"$NEXT.0\"}" > "$SRV/data/app/app.json"
+same "before the update the TV has the test build's number" "$(version)" "versionCode=$BASE"
 mark; start_copy
 seen "page: 10.0.2.2" 60; yes "the app opens again, still signed in" $?
 sleep 6
-holds "the page offers the update" "$(js "(document.querySelector('.tvnew') || {}).textContent || 'no button'")" "Update the app.*1\.2"
+holds "the page offers the update" "$(js "(document.querySelector('.tvnew') || {}).textContent || 'no button'")" "Update the app.*$NEXT\.0"
 key KEYCODE_DPAD_UP 1.5
 holds "Up reaches the update button" "$(js "document.activeElement.className")" "tvnew"
 shot 11-update-offered
@@ -217,7 +220,7 @@ sleep 4
 shot 12-first-question
 note "what the TV asks first" "$(texts | tr '\n' '|')"
 # A TV asks once whether this app may install apps at all; the owner answers that in Settings. Here: allowed for them.
-if [ "$(version)" != "versionCode=3" ] && ! texts | grep -Eiq '^(update|install)$'; then
+if [ "$(version)" != "versionCode=$NEXT" ] && ! texts | grep -Eiq '^(update|install)$'; then
   note "the TV wants its owner to allow installs from Stream first" "yes"
   tap '^cancel$' || true
   sleep 1
@@ -234,15 +237,15 @@ if [ "$(version)" != "versionCode=3" ] && ! texts | grep -Eiq '^(update|install)
   note "what the TV asks then" "$(texts | tr '\n' '|')"
 fi
 tap '^(update|install)$'; yes "the TV's own question has an Update button" $?
-for _ in $(seq 1 60); do [ "$(version)" = "versionCode=3" ] && break; sleep 1; done
-same "after saying yes the TV has version 3" "$(version)" "versionCode=3"
+for _ in $(seq 1 60); do [ "$(version)" = "versionCode=$NEXT" ] && break; sleep 1; done
+same "after saying yes the TV has the newer number" "$(version)" "versionCode=$NEXT"
 sleep 3
 shot 14-after-update
 note "what the TV shows after" "$(texts | tr '\n' '|')"
 tap '^(open)$' || { mark; start_copy; }
 mark; start_copy
 sleep 10
-same "the new app runs" "$(js "+window.StreamTV.version()")" "3"
+same "the new app runs" "$(js "+window.StreamTV.version()")" "$NEXT"
 same "the update is no longer offered" "$(js "!!document.querySelector('.tvnew')")" "false"
 shot 15-updated
 
@@ -262,6 +265,31 @@ shot 17-back-online
 same "and the library is shown" "$(js "document.querySelectorAll('#grid .play').length")" "6"
 posters="(function(){var a=document.querySelectorAll('#pages .play img'),n=[].filter.call(a,function(i){return i.complete&&i.naturalWidth>0}).length;return n===a.length&&n>=6?'all':n+' of '+a.length})()"
 same "with its posters" "$(js "$posters")" "all"
+
+say "The screen stays awake through a film"
+# A TV counts only remote presses as activity: without the app keeping the screen on, its screensaver covered a long
+# film. Here the screensaver is set to start after 15 s; playing, the screen must stay awake well past that, and paused,
+# the screensaver must come as usual (which also shows this check can see it).
+old_timeout="$(adb shell settings get system screen_off_timeout | tr -d '\r')"
+old_stayon="$(adb shell settings get global stay_on_while_plugged_in | tr -d '\r')"
+note "the emulator's own screensaver settings" "after $old_timeout ms, stay on while charging: $old_stayon"
+adb shell settings put global stay_on_while_plugged_in 0
+adb shell settings put system screen_off_timeout 15000
+awake() { adb shell dumpsys power | grep -o 'mWakefulness=[A-Za-z]*' | head -1 | cut -d= -f2; }
+focus_named "Harbour at dusk" > /dev/null
+mark; key KEYCODE_DPAD_CENTER
+seen ": playing[[:space:]]*$" 60; yes "a film plays" $?
+sleep 30
+same "30 seconds in, the screen is still awake" "$(awake)" "Awake"
+seen "not playing" 1 && note "the film stopped by itself during the wait" "$(since 'not playing')"
+shot 18-awake-while-playing
+mark; key KEYCODE_DPAD_CENTER 2
+seen "not playing" 5; yes "OK pauses" $?
+sleep 30
+holds "paused, the TV's screensaver comes as usual" "$(awake)" "Dreaming|Dozing|Asleep"
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell settings put system screen_off_timeout "$old_timeout"
+adb shell settings put global stay_on_while_plugged_in "$old_stayon"
 
 say "Done"
 kill "$LOGCAT" 2>/dev/null

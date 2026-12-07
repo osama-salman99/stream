@@ -13,8 +13,8 @@ android {
         targetSdk = 34
         // Raise both for every published version: the page offers "Update the app" when the published
         // versionCode is higher than the one running (publish.sh reads them from here).
-        versionCode = 2
-        versionName = '1.1'
+        versionCode = 3
+        versionName = '1.2'
         // The emulator check builds a second copy numbered higher, to try the app updating itself.
         if (project.hasProperty('testVersionCode')) {
             versionCode = project.property('testVersionCode') as int

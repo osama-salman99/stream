@@ -563,11 +563,14 @@ public class MainActivity extends Activity {
                 .setAudioAttributes(new AudioAttributes.Builder()
                         .setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
                 .setHandleAudioBecomingNoisy(true)
+                // Keeps the Wi-Fi awake for the whole film, however long.
+                .setWakeMode(C.WAKE_MODE_NETWORK)
                 .build();
         player.addListener(new Player.Listener() {
             @Override
             public void onIsPlayingChanged(boolean playing) {
                 Log.i(TAG, playing ? "playing" : "not playing");
+                stayAwake(playing);
                 tellState();
             }
 
@@ -613,6 +616,14 @@ public class MainActivity extends Activity {
         tellState();
     }
 
+    /**
+     * While a film plays, the TV's screensaver and sleep timer stay away; paused or closed, they work as usual again.
+     * Android TV counts only remote presses as activity, so without this a long film was covered by the screensaver.
+     */
+    private void stayAwake(boolean on) {
+        playerView.setKeepScreenOn(on);
+    }
+
     /** Closes the player and hands the page where the film stands, so "Continue" is right at once. */
     private void close(boolean ended) {
         if (stage.getVisibility() != View.VISIBLE) {
@@ -624,6 +635,7 @@ public class MainActivity extends Activity {
             player.release();
             player = null;
         }
+        stayAwake(false);
         playerView.setPlayer(null);
         stage.setVisibility(View.GONE);
         trouble.setVisibility(View.GONE);
