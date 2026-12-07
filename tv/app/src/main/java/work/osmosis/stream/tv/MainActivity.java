@@ -148,6 +148,8 @@ public class MainActivity extends Activity {
     protected void onStart() {
         super.onStart();
         started = true;
+        // Back on screen: the page opens its line to the phone again.
+        tellPage("away(false)");
         if (offline.getVisibility() == View.VISIBLE) {
             main.removeCallbacks(retryByItself);
             main.postDelayed(retryByItself, 1_000);
@@ -163,6 +165,8 @@ public class MainActivity extends Activity {
             player.pause();
             report("progress", false);
         }
+        // Off screen: the phone stops showing a TV it cannot steer.
+        tellPage("away(true)");
         CookieManager.getInstance().flush();
         super.onStop();
     }
@@ -410,11 +414,67 @@ public class MainActivity extends Activity {
             main.post(() -> {
                 Uri u = url == null ? null : Uri.parse(url);
                 // Only Stream's own page may start the player, and only on one of Stream's own videos.
-                if (!onStream() || !ofStream(u) || u.getPath() == null || !u.getPath().startsWith("/api/videos/")) {
+                if (!started || !onStream() || !ofStream(u) || u.getPath() == null || !u.getPath().startsWith("/api/videos/")) {
                     Log.i(TAG, "play refused");
                     return;
                 }
                 open(url, name == null ? "" : name, Double.isNaN(startSeconds) ? 0 : Math.max(0, startSeconds), id == null ? "" : id);
+            });
+        }
+
+        /**
+         * A press on the owner's phone, passed on by the page: pause, resume, toggle, back, forward, seek (to
+         * {@code value} seconds) or stop. Only while the app is on screen, and only on the film already playing.
+         */
+        @JavascriptInterface
+        public void control(String action, double value) {
+            main.post(() -> {
+                if (!started || !onStream() || action == null) {
+                    Log.i(TAG, "control refused");
+                    return;
+                }
+                if ("stop".equals(action)) {
+                    close(false);
+                    tellState();
+                    return;
+                }
+                if (player == null || stage.getVisibility() != View.VISIBLE) {
+                    tellState();
+                    return;
+                }
+                switch (action) {
+                    case "pause" -> player.pause();
+                    case "resume" -> {
+                        if (player.getPlaybackState() == Player.STATE_IDLE) {
+                            player.prepare();
+                        }
+                        player.play();
+                    }
+                    case "toggle" -> playOrPause();
+                    case "back" -> player.seekBack();
+                    case "forward" -> player.seekForward();
+                    case "seek" -> {
+                        if (Double.isNaN(value) || value < 0) {
+                            return;
+                        }
+                        long to = Math.round(value * 1000);
+                        long length = player.getDuration();
+                        if (length != C.TIME_UNSET && length > 0) {
+                            to = Math.min(to, Math.max(0, length - 1000));
+                        }
+                        player.seekTo(to);
+                    }
+                    default -> {
+                        Log.i(TAG, "control refused: " + action);
+                        return;
+                    }
+                }
+                Log.i(TAG, "control " + action);
+                if (action.equals("back") || action.equals("forward") || action.equals("seek")) {
+                    Log.i(TAG, "jumped to " + player.getCurrentPosition() / 1000 + " s");
+                }
+                playerView.showController();
+                tellState();
             });
         }
 
@@ -429,6 +489,19 @@ public class MainActivity extends Activity {
                 MainActivity.this.update(url);
             });
         }
+    }
+
+    /** What the player is doing, for the owner's phone: the film, where it stands, how long it is, whether it plays. */
+    private void tellState() {
+        if (player == null || playingId == null || stage.getVisibility() != View.VISIBLE) {
+            tellPage("state(null)");
+            return;
+        }
+        long length = player.getDuration();
+        double seconds = Math.max(0, player.getCurrentPosition()) / 1000.0;
+        double total = length == C.TIME_UNSET ? 0 : length / 1000.0;
+        boolean playing = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED;
+        tellPage("state(" + JSONObject.quote(playingId) + String.format(Locale.US, ",%.1f,%.1f,", seconds, total) + playing + ")");
     }
 
     private void tellPage(String call) {
@@ -460,6 +533,8 @@ public class MainActivity extends Activity {
 
     private void open(String url, String name, double startSeconds, String id) {
         if (player != null) {
+            // The film it replaces keeps where it was left, as if closed (a phone can send a new one mid-film).
+            report("closed", false);
             player.release();
             player = null;
         }
@@ -488,16 +563,24 @@ public class MainActivity extends Activity {
                 .build();
         player.addListener(new Player.Listener() {
             @Override
+            public void onIsPlayingChanged(boolean playing) {
+                Log.i(TAG, playing ? "playing" : "not playing");
+                tellState();
+            }
+
+            @Override
+            public void onPositionDiscontinuity(Player.PositionInfo oldPosition, Player.PositionInfo newPosition, int reason) {
+                tellState();
+            }
+
+            @Override
             public void onPlaybackStateChanged(int state) {
                 Log.i(TAG, "player state " + state + " at " + (player == null ? 0 : player.getCurrentPosition() / 1000) + " s");
                 if (state == Player.STATE_ENDED) {
                     close(true);
+                } else if (state == Player.STATE_READY) {
+                    tellState();
                 }
-            }
-
-            @Override
-            public void onIsPlayingChanged(boolean playing) {
-                Log.i(TAG, playing ? "playing" : "not playing");
             }
 
             @Override
@@ -544,6 +627,7 @@ public class MainActivity extends Activity {
         web.setFocusableInTouchMode(true);
         web.requestFocus();
         Log.i(TAG, "player closed" + (ended ? " at the end" : ""));
+        tellState();
     }
 
     /** Tells the page where the film stands: {@code progress} while it plays, {@code closed} when the player goes. */
@@ -570,6 +654,7 @@ public class MainActivity extends Activity {
         public void run() {
             if (player != null && player.isPlaying()) {
                 report("progress", false);
+                tellState();
             }
             if (player != null) {
                 main.postDelayed(this, REPORT_EVERY_MS);

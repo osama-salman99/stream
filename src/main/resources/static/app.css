@@ -345,7 +345,74 @@ h2::before {
 .steps .v { grid-column: 2; justify-self: start; max-width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(var(--lift), .14); background: rgba(var(--lift), .07);
     color: var(--text); font: 600 15px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; text-align: left; cursor: pointer; touch-action: manipulation; }
 .steps .v:active { background: rgba(var(--lift), .14); }
-.tvfoot { display: flex; align-items: center; gap: 12px; }
+.tvfoot { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+
+/* ── The TV is on ── a lit dot on the bar's TV button. */
+.tool { position: relative; }
+.tool.live::after { content: ''; position: absolute; top: 9px; right: 8px; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--brand); box-shadow: 0 0 0 2px var(--night), 0 0 8px var(--brand); }
+
+/* ── A film playing on the TV ── a lit strip above the library: the poster, the name, how far, and a pause. */
+.ontv { display: flex; align-items: center; gap: 4px; padding: 6px 4px 6px 6px; margin-bottom: 18px; border-radius: 16px;
+    border: 1px solid color-mix(in srgb, var(--brand) 32%, transparent); background: color-mix(in srgb, var(--brand) 11%, transparent); }
+.ontv-open { flex: 1; min-width: 0; min-height: 52px; display: flex; align-items: center; gap: 12px; padding: 0; border: 0; border-radius: 12px;
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.ontv-open:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.ontv-pic { flex: none; position: relative; width: 84px; aspect-ratio: 16 / 9; border-radius: 10px; overflow: hidden;
+    background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--card)), var(--card) 70%); }
+.ontv-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ontv-mid { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 10px; }
+.ontv-line { min-width: 0; display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.ontv-line svg { flex: none; color: var(--brand-ink); }
+.ontv-line b { min-width: 0; font-weight: 700; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ontv-time { grid-column: 2; grid-row: 1; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ontv-bar { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: rgba(var(--lift), .14); overflow: hidden; }
+.ontv-bar i { display: block; height: 100%; width: var(--p, 0%); background: var(--brand); border-radius: 2px; transition: width 500ms linear; }
+.ontv-pp { color: var(--text); }
+
+/* ── The remote ── the film on the TV, its keys, and what else to send it. */
+.rnow { display: grid; justify-items: center; gap: 10px; padding-bottom: 8px; }
+.rpic { position: relative; width: min(100%, 420px); aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden;
+    background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--card)), var(--card) 70%);
+    box-shadow: 0 0 0 1px rgba(var(--lift), .08), 0 12px 28px -16px var(--shadow); }
+.rpic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rname { max-width: 100%; font-size: 18px; font-weight: 800; letter-spacing: -.02em; text-align: center; overflow-wrap: anywhere; }
+/* The time bar: drawn by hand (thin, lit as far as the film is), with a full-height touch area. */
+.rseek { -webkit-appearance: none; appearance: none; width: min(100%, 520px); height: 44px; margin: 0; background: none; cursor: pointer; touch-action: none; --p: 0%; }
+.rseek::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
+    background: linear-gradient(to right, var(--brand) var(--p), rgba(var(--lift), .16) var(--p)); }
+.rseek::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(var(--lift), .16); }
+.rseek::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--brand); }
+.rseek::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; border: 0;
+    background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .08), 0 2px 8px rgba(0, 0, 0, .35); }
+.rseek::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; border: 0; background: #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35); }
+.rseek:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 8px; }
+.rtimes { width: min(100%, 520px); display: flex; justify-content: space-between; margin-top: -10px; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+.rkeys { display: flex; align-items: center; justify-content: center; gap: 26px; padding: 4px 0 2px; }
+.rkey { width: 56px; height: 56px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(var(--lift), .07); color: var(--text);
+    cursor: pointer; touch-action: manipulation; transition: transform 160ms cubic-bezier(.2, .8, .3, 1), background-color 150ms ease; }
+.rkey.big { width: 72px; height: 72px; background: var(--brand); color: var(--on-brand); box-shadow: 0 1px 0 rgba(255, 255, 255, .35) inset, 0 10px 22px -10px var(--shadow); }
+.rkey:active { transform: scale(.94); transition-duration: 80ms; }
+.rkey:not(.big):active { background: rgba(var(--lift), .14); }
+.rkey:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
+.rstop { margin-top: 4px; }
+.rnone { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 18px 0 14px; color: color-mix(in srgb, var(--brand-ink) 80%, transparent); text-align: center; }
+.rnone b { color: var(--text); font-size: 18px; font-weight: 800; letter-spacing: -.02em; }
+.remote h2, .roff h2 { padding-top: 14px; }
+.rlist { list-style: none; margin: 0 -8px 12px; padding: 0; display: grid; gap: 2px; }
+.rrow { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 6px 8px; border: 0; border-radius: 12px; background: none; color: inherit;
+    font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: background-color 150ms ease; }
+.rrow:active { background: rgba(var(--lift), .08); transition-duration: 60ms; }
+.rrow:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.rrow .th { flex: none; position: relative; width: 72px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden;
+    background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--card)), var(--card) 70%); }
+.rrow .th img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.rrow b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rrow span { flex: none; color: var(--soft); font-size: 13px; font-variant-numeric: tabular-nums; }
+/* The one on the TV now: lit. */
+.rrow.on { background: color-mix(in srgb, var(--brand) 12%, transparent); }
+.rrow.on b { color: var(--brand-ink); }
+.tvsend { margin-bottom: 10px; }
 .tvfoot .ver { flex: 1; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
 
 /* ── The player ── over everything, on black, whatever the theme. It hangs on <html>. */
@@ -388,6 +455,9 @@ h2::before {
     .toast button:hover { opacity: .75; }
     .steps .v:hover { background: rgba(var(--lift), .12); }
     .player .close:hover { background: rgba(255, 255, 255, .22); }
+    .ontv-open:hover .ontv-line b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(var(--lift), .35); }
+    .rkey:not(.big):hover, .rrow:hover { background: rgba(var(--lift), .1); }
+    .rkey.big:hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
 }
 
 /* The bar and the badge stay put while the library changes. */
@@ -408,7 +478,8 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
 
 @media (prefers-reduced-motion: reduce) {
     .field, i.g::after { animation: none; }
-    .tile, .pic, .btn, .add, .up-bar i, .player { transition: none; }
+    .tile, .pic, .btn, .add, .up-bar i, .player, .ontv-bar i, .rkey, .rrow { transition: none; }
+    .rkey:active { transform: none; }
     .play:active .pic, .btn:active, .add:active { transform: none; }
 }
 
@@ -429,7 +500,7 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     .rail, .rail.one { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 24px 18px; overflow: visible; margin: 0; padding: 0; }
     .name { font-size: 15px; }
     .search { max-width: 420px; }
-    .up { max-width: 560px; }
+    .up, .ontv { max-width: 560px; }
 }
 @media (min-width: 1120px) {
     .grid, .rail, .rail.one { grid-template-columns: repeat(auto-fill, minmax(232px, 1fr)); gap: 28px 20px; }
@@ -451,7 +522,7 @@ body, .wrap { height: calc(100vh / var(--z)); }
 html.tv { --night: #0A1211; --text: #EAF3F1; --soft: #9DB0AD; --card: #162120; --menu-solid: #172322; --lift: 255, 255, 255; --shadow: rgba(0, 0, 0, .5);
     --brand-ink: var(--brand); color-scheme: dark; background: #0A1211; }
 html.tv body { cursor: none; }
-html.tv .field, html.tv .add, html.tv .tool, html.tv .more, html.tv .search, html.tv .up, html.tv #osmosis-ver, html.tv .toast { display: none !important; }
+html.tv .field, html.tv .add, html.tv .tool, html.tv .more, html.tv .search, html.tv .up, html.tv .ontv, html.tv #osmosis-ver, html.tv .toast { display: none !important; }
 html.tv .wrap { padding: 27px 48px 0; }
 html.tv .bar { padding: 0 0 6px; }
 html.tv h1 { font-size: 26px; }

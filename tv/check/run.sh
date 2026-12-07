@@ -37,6 +37,19 @@ texts() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-o
 tap() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml"; local at; at="$(python3 tv/check/ui.py find "$OUT/ui.xml" "$1")" || return 1; adb shell input tap $at; }
 version() { adb shell dumpsys package "$PKG" | grep -o 'versionCode=[0-9]*' | head -1; }
 # 1 while the app is the one on screen (the TV lists it on one line or two, depending on its version).
+# The owner's phone, as the test copy sees it: signed in, with the page's own CSRF token kept in a cookie jar.
+PHONE="http://127.0.0.1:18330"
+JAR="$OUT/phone-jar.txt"
+phone_token() { curl -fsS -c "$JAR" -b "$JAR" -H "Cookie: osmosis_sso=$COOKIE" "$PHONE/api/csrf" | python3 -c 'import json,sys; t=json.load(sys.stdin); print(t["headerName"] + ": " + t["token"])'; }
+# phone_send '<json>' prints the answer's HTTP code; phone_status prints one field of GET /api/tv (online, playing.id ...).
+phone_send() { curl -sS -o "$OUT/phone-answer.json" -w '%{http_code}' -b "$JAR" -c "$JAR" -H "Cookie: osmosis_sso=$COOKIE" -H "$(phone_token)" -H 'Content-Type: application/json' -X POST --data "$1" "$PHONE/api/tv/command"; }
+phone_status() { curl -fsS -b "$JAR" -H "Cookie: osmosis_sso=$COOKIE" "$PHONE/api/tv" | python3 -c 'import json,sys
+s=json.load(sys.stdin)
+for k in sys.argv[1].split("."):
+    s = s.get(k) if isinstance(s, dict) else None
+print("none" if s is None else str(s).lower())' "$1"; }
+# Waits until a field of the status reads as wanted (up to $3 seconds); prints what it read last.
+phone_wait() { local i v=""; for i in $(seq 1 "$3"); do v="$(phone_status "$1")"; [ "$v" = "$2" ] && break; sleep 1; done; echo "$v"; }
 front() { if adb shell dumpsys activity activities | grep -i 'resumedactivity' | grep -q "$PKG"; then echo 1; else echo 0; fi; }
 
 adb logcat -G 16M
@@ -150,18 +163,48 @@ sleep 3
 mark; key KEYCODE_MEDIA_STOP 2
 seen "player closed" 5 || key KEYCODE_BACK 2
 
+say "From the phone"
+same "the phone sees the TV app is open" "$(phone_wait online true 20)" "true"
+harbour="$(curl -fsS -H "Cookie: osmosis_sso=$COOKIE" "$PHONE/api/library" | python3 -c 'import json,sys; print([v["id"] for v in json.load(sys.stdin)["videos"] if v["title"].startswith("Harbour")][0])')"
+mark; same "the phone sends a film" "$(phone_send "{\"action\":\"play\",\"id\":$harbour}")" "200"
+seen "play $harbour from" 15; yes "the TV starts that film" $?
+seen " playing" 60; yes "and plays it" $?
+same "the phone sees it playing" "$(phone_wait playing.playing true 15)" "true"
+same "the phone sees which film" "$(phone_status playing.id)" "$harbour"
+sleep 4
+shot 11-from-the-phone
+mark; same "the phone pauses" "$(phone_send '{"action":"pause"}')" "200"
+seen "not playing" 10; yes "the TV pauses" $?
+same "the phone sees it paused" "$(phone_wait playing.playing false 10)" "false"
+mark; same "the phone jumps to a minute in" "$(phone_send '{"action":"seek","to":60}')" "200"
+seen "jumped to" 10; holds "the TV jumps there" "$(since 'jumped to' | grep -o 'to [0-9]* s')" "to (59|60|61) s"
+holds "the phone sees where it stands" "$(phone_wait playing.position 60.0 10)" "^(59|60|61)"
+mark; same "the phone plays again" "$(phone_send '{"action":"resume"}')" "200"
+seen " playing" 10; yes "the TV plays again" $?
+mark; same "the phone stops" "$(phone_send '{"action":"stop"}')" "200"
+seen "player closed" 10; yes "the TV closes the film" $?
+same "the phone sees nothing playing" "$(phone_wait playing none 10)" "none"
+same "the TV app is still on the library" "$(front)" "1"
+key KEYCODE_HOME 3
+same "with the app left, the phone sees no TV" "$(phone_wait online false 15)" "false"
+same "and a press says so" "$(phone_send '{"action":"pause"}')" "409"
+mark; start_copy
+seen "page: 10.0.2.2" 60
+same "back on screen, the phone sees the TV again" "$(phone_wait online true 30)" "true"
+sleep 3
+
 say "Back on the library leaves the app"
 key KEYCODE_BACK 3
 same "Back on the library leaves the app" "$(front)" "0"
 
 say "A newer app is offered and installs"
 cp two.apk "$SRV/data/app/stream-tv.apk"
-echo '{"versionCode": 2, "versionName": "1.1"}' > "$SRV/data/app/app.json"
-same "before the update the TV has version 1" "$(version)" "versionCode=1"
+echo '{"versionCode": 3, "versionName": "1.2"}' > "$SRV/data/app/app.json"
+same "before the update the TV has version 2" "$(version)" "versionCode=2"
 mark; start_copy
 seen "page: 10.0.2.2" 60; yes "the app opens again, still signed in" $?
 sleep 6
-holds "the page offers the update" "$(js "(document.querySelector('.tvnew') || {}).textContent || 'no button'")" "Update the app.*1\.1"
+holds "the page offers the update" "$(js "(document.querySelector('.tvnew') || {}).textContent || 'no button'")" "Update the app.*1\.2"
 key KEYCODE_DPAD_UP 1.5
 holds "Up reaches the update button" "$(js "document.activeElement.className")" "tvnew"
 shot 11-update-offered
@@ -172,7 +215,7 @@ sleep 4
 shot 12-first-question
 note "what the TV asks first" "$(texts | tr '\n' '|')"
 # A TV asks once whether this app may install apps at all; the owner answers that in Settings. Here: allowed for them.
-if [ "$(version)" != "versionCode=2" ] && ! texts | grep -Eiq '^(update|install)$'; then
+if [ "$(version)" != "versionCode=3" ] && ! texts | grep -Eiq '^(update|install)$'; then
   note "the TV wants its owner to allow installs from Stream first" "yes"
   tap '^cancel$' || true
   sleep 1
@@ -189,15 +232,15 @@ if [ "$(version)" != "versionCode=2" ] && ! texts | grep -Eiq '^(update|install)
   note "what the TV asks then" "$(texts | tr '\n' '|')"
 fi
 tap '^(update|install)$'; yes "the TV's own question has an Update button" $?
-for _ in $(seq 1 60); do [ "$(version)" = "versionCode=2" ] && break; sleep 1; done
-same "after saying yes the TV has version 2" "$(version)" "versionCode=2"
+for _ in $(seq 1 60); do [ "$(version)" = "versionCode=3" ] && break; sleep 1; done
+same "after saying yes the TV has version 3" "$(version)" "versionCode=3"
 sleep 3
 shot 14-after-update
 note "what the TV shows after" "$(texts | tr '\n' '|')"
 tap '^(open)$' || { mark; start_copy; }
 mark; start_copy
 sleep 10
-same "the new app runs" "$(js "+window.StreamTV.version()")" "2"
+same "the new app runs" "$(js "+window.StreamTV.version()")" "3"
 same "the update is no longer offered" "$(js "!!document.querySelector('.tvnew')")" "false"
 shot 15-updated
 

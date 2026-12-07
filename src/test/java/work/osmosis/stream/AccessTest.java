@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import eu.osmosis.auth.core.SsoCookie;
@@ -28,6 +29,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import work.osmosis.stream.library.Library;
@@ -271,5 +273,88 @@ class AccessTest {
                 .andExpect(jsonPath("$.tvApp.code").value(7)).andExpect(jsonPath("$.tvApp.name").value("1.6"));
         Files.delete(library.appDir().resolve("stream-tv.apk"));
         Files.delete(library.appDir().resolve("app.json"));
+    }
+
+    private static final String TV_APP = "Mozilla/5.0 (Linux; Android 12) Chrome/120 Mobile Safari/537.36 StreamTV/2";
+
+    private MvcResult listen(Cookie c, String key) throws Exception {
+        return mvc.perform(get("/api/tv/listen?tv=" + key + "&v=2").cookie(c).header("User-Agent", TV_APP)
+                        .accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(request().asyncStarted()).andReturn();
+    }
+
+    /** The TV's account listens for the phone and says what it plays; it can neither read the TV nor send it anything. */
+    @Test
+    void theTvListensButOnlyAnEditorSendsItAnything() throws Exception {
+        AUTH.grant("tv-listener", "stream:view", "stream:watch");
+        AUTH.grant("tv-notes-guest", "notes:edit");
+        Video v = aVideo("Remote film.mp4");
+        MvcResult line = listen(guest("tv-listener"), "tvaccess01");
+        assertThat(line.getResponse().getContentAsString()).contains("event:hello");
+        mvc.perform(change(post("/api/tv/state"), guest("tv-listener"),
+                "{\"tv\":\"tvaccess01\",\"id\":" + v.getId() + ",\"position\":12,\"duration\":8,\"playing\":true}"))
+                .andExpect(status().isNoContent());
+
+        for (RequestBuilder r : new RequestBuilder[] {
+                api(get("/api/tv"), guest("tv-listener")),
+                change(post("/api/tv/command"), guest("tv-listener"), "{\"action\":\"pause\"}")}) {
+            mvc.perform(r).andExpect(status().isForbidden())
+                    .andExpect(content().json("{\"error\":\"forbidden\"}", JsonCompareMode.STRICT));
+        }
+        // A browser is not the TV app: it may not pose as a TV.
+        mvc.perform(get("/api/tv/listen?tv=tvaccess02").cookie(guest("tv-listener")).accept(MediaType.TEXT_EVENT_STREAM))
+                .andExpect(status().isBadRequest());
+        // Someone with no Stream access gets nothing at all.
+        for (RequestBuilder r : new RequestBuilder[] {
+                get("/api/tv/listen?tv=tvaccess03").cookie(guest("tv-notes-guest")).header("User-Agent", TV_APP).accept(MediaType.APPLICATION_JSON),
+                change(post("/api/tv/state"), guest("tv-notes-guest"), "{\"tv\":\"tvaccess03\"}"),
+                api(get("/api/tv"), guest("tv-notes-guest")),
+                change(post("/api/tv/command"), guest("tv-notes-guest"), "{\"action\":\"stop\"}")}) {
+            mvc.perform(r).andExpect(status().isForbidden())
+                    .andExpect(content().json("{\"error\":\"no access\"}", JsonCompareMode.STRICT));
+        }
+        assertThat(line.getResponse().getContentAsString()).doesNotContain("event:command");
+        mvc.perform(change(post("/api/tv/state"), guest("tv-listener"), "{\"tv\":\"tvaccess01\",\"gone\":true}"))
+                .andExpect(status().isNoContent());
+    }
+
+    /** The owner's phone sees the TV, sends it a film, and hears what the TV says back. */
+    @Test
+    void thePhoneSendsAFilmToTheTvAndSeesItPlay() throws Exception {
+        AUTH.grant("tv-player", "stream:view", "stream:watch");
+        Video v = aVideo("Sent to the TV.mp4");
+        mvc.perform(api(get("/api/tv"), owner())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.online").value(false)).andExpect(jsonPath("$.playing").isEmpty());
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"play\",\"id\":" + v.getId() + "}"))
+                .andExpect(status().isConflict());
+
+        MvcResult line = listen(guest("tv-player"), "tvplayer01");
+        mvc.perform(api(get("/api/tv"), owner()))
+                .andExpect(jsonPath("$.online").value(true)).andExpect(jsonPath("$.version").value(2));
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"play\",\"id\":" + v.getId() + "}"))
+                .andExpect(status().isOk());
+        assertThat(line.getResponse().getContentAsString())
+                .contains("event:command").contains("\"action\":\"play\"").contains("\"id\":" + v.getId());
+
+        mvc.perform(change(post("/api/tv/state"), guest("tv-player"),
+                "{\"tv\":\"tvplayer01\",\"id\":" + v.getId() + ",\"position\":30,\"duration\":600,\"playing\":false}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(api(get("/api/tv"), owner()))
+                .andExpect(jsonPath("$.playing.id").value(v.getId())).andExpect(jsonPath("$.playing.position").value(30.0))
+                .andExpect(jsonPath("$.playing.playing").value(false));
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"seek\",\"to\":95}")).andExpect(status().isOk());
+        assertThat(line.getResponse().getContentAsString()).contains("\"to\":95");
+
+        // Nonsense is refused before it reaches the TV.
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"format\"}")).andExpect(status().isBadRequest());
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"seek\"}")).andExpect(status().isBadRequest());
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"play\",\"id\":987654}")).andExpect(status().isNotFound());
+
+        // The app leaves the screen: the phone sees the TV off at once, and nothing is sent into the void.
+        mvc.perform(change(post("/api/tv/state"), guest("tv-player"), "{\"tv\":\"tvplayer01\",\"gone\":true}"))
+                .andExpect(status().isNoContent());
+        mvc.perform(api(get("/api/tv"), owner()))
+                .andExpect(jsonPath("$.online").value(false)).andExpect(jsonPath("$.playing").isEmpty());
+        mvc.perform(change(post("/api/tv/command"), owner(), "{\"action\":\"pause\"}")).andExpect(status().isConflict());
     }
 }

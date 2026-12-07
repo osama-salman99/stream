@@ -90,6 +90,11 @@ class EndpointPrivilegesTest {
                 Map.entry("DELETE /api/videos/{id}", "stream:edit"),
                 Map.entry("POST /api/videos/{id}/restore", "stream:edit"),
                 Map.entry("PUT /api/upload/{id}", "stream:edit"),
+                // The phone as the TV's remote: the TV listens and says what it plays; only an editor sends it anything.
+                Map.entry("GET /api/tv/listen", "stream:watch"),
+                Map.entry("POST /api/tv/state", "stream:watch"),
+                Map.entry("GET /api/tv", "stream:edit"),
+                Map.entry("POST /api/tv/command", "stream:edit"),
                 // The TV app's installer: fetched by a TV nobody is signed in on yet, and it holds nothing private.
                 Map.entry("GET /tv.apk", "public")));
     }

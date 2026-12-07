@@ -41,7 +41,7 @@ jobs:
         run: |
           ./gradlew assembleDebug --parallel
           cp app/build/outputs/apk/debug/app-debug.apk ../one.apk
-          ./gradlew assembleDebug --parallel -PtestVersionCode=2
+          ./gradlew assembleDebug --parallel -PtestVersionCode=3
           cp app/build/outputs/apk/debug/app-debug.apk ../two.apk
 
       - name: Start the test copy of Stream

@@ -248,7 +248,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     if (data.canEdit && !TV) {
       var more = el('button', 'more');
       more.type = 'button';
-      more.setAttribute('aria-label', 'Rename or delete ' + v.title);
+      more.setAttribute('aria-label', 'More for ' + v.title);
       more.innerHTML = DOTS;
       more.addEventListener('click', function () { openEdit(v); });
       t.appendChild(more);
@@ -285,6 +285,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     $('add').hidden = !data.canEdit || TV;
     $('tv').hidden = !data.canEdit || TV;
     drawTvNew();
+    if (data.canEdit && !TV) {
+      if (!tvStarted) { tvStarted = true; tvAsk(); }
+      drawTv();
+    }
 
     // Drawing again must not take the remote's (or the keyboard's) place away.
     var back = kept && document.querySelector('[data-key="' + kept + '"]');
@@ -451,7 +455,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {
       if (player && !player.failed && player.video.currentTime > 0) { saveLeft(player.v.id, player.video.currentTime, player.video.duration, true); }
-    } else if (!player && !sheet && !$('q').matches(':focus')) { load(); }
+    } else {
+      if (!player && !sheet && !$('q').matches(':focus')) { load(); }
+      tvAsk();
+    }
   });
   addEventListener('pagehide', function () {
     if (player && !player.failed && player.video.currentTime > 0) { saveLeft(player.v.id, player.video.currentTime, player.video.duration, true); }
@@ -558,6 +565,15 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         new Date(v.addedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
       body.appendChild(facts);
 
+      // The TV app is open: the film can go straight to it.
+      if (tvNow && tvNow.online) {
+        var send = el('button', 'btn primary wide tvsend');
+        send.type = 'button';
+        send.innerHTML = I_TV;
+        send.appendChild(el('span', null, 'Play on TV'));
+        send.addEventListener('click', function () { closeSheet(true); tvPlay(v); openTv(); });
+        body.appendChild(send);
+      }
       var del = el('button', 'btn danger wide', 'Delete video');
       del.type = 'button';
       del.addEventListener('click', function () { closeSheet(); remove(v); });
@@ -599,9 +615,217 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   }
   function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
 
-  // The TV app: where to get it and how to sign in on the TV.
+  // ── The phone as the TV's remote ──
+  // While the TV app is on screen it keeps a line open to the server; the owner's page asks every few seconds
+  // whether it is, and what it plays. A film can then be sent to the TV, paused, skipped through and stopped.
+  var tvNow = null;          // the server's answer: { online, version, playing: { id, position, duration, playing } }
+  var tvAt = 0;              // when that answer came (performance.now())
+  var tvGuess = null;        // what a press just asked for, shown until the TV says it is done (or 4 s pass)
+  var tvAsking = false, tvPoll = null, tvTick = null, tvStarted = false;
+  var I_PLAY = '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+  var I_PAUSE = '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.3" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.3" fill="currentColor"/></svg>';
+  function skipIcon(back, n) {
+    return '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="' + (back ? 'M5 12.5a7.5 7.5 0 1 0 2.3-5.4M7 3v4.2h4.2' : 'M19 12.5a7.5 7.5 0 1 1-2.3-5.4M17 3v4.2h-4.2')
+      + '" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><text x="12" y="15.6" text-anchor="middle" font-size="7.4" font-weight="800" fill="currentColor" font-family="Manrope, system-ui, sans-serif">' + n + '</text></svg>';
+  }
+  var I_TV = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="3" y="4.5" width="18" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M8.5 20h7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+
+  function videoOf(id) { return data ? data.videos.filter(function (v) { return String(v.id) === String(id); })[0] : null; }
+  // Where the film on the TV stands this moment: the last answer, moved on by the time since while it plays.
+  function tvPlaying() { return tvNow && tvNow.online && tvNow.playing ? tvNow.playing : null; }
+  function tvPos() {
+    var p = tvPlaying();
+    if (!p) { return 0; }
+    var at = p.position + (p.playing ? (performance.now() - tvAt) / 1000 : 0);
+    return p.duration > 0 ? Math.min(at, p.duration) : at;
+  }
+  function tvSet(s) {
+    var now = performance.now();
+    var g = tvGuess;
+    if (g) {
+      var p = s.online ? s.playing : null;
+      var want = g.position == null ? null : g.position + (g.playing !== false && p && p.playing ? (now - g.at) / 1000 : 0);
+      var met = g.stop ? !p : p && (g.id == null || p.id === g.id) && (g.playing == null || p.playing === g.playing)
+        && (!g.seek || Math.abs(p.position - want) < 5);
+      if (met || now > g.until || !s.online) { tvGuess = null; }
+      else if (g.stop) { s.playing = null; }
+      else {
+        var d = p ? p.duration : g.duration || 0;
+        s.playing = { id: g.id != null ? g.id : p && p.id, duration: d,
+          position: want != null ? want : p ? p.position : 0,
+          playing: g.playing != null ? g.playing : p ? p.playing : true };
+        if (s.playing.id == null) { s.playing = null; }
+      }
+    }
+    tvNow = s;
+    tvAt = now;
+    drawTv();
+  }
+  // Asks the server; every 4 s while the page shows, every second while the remote is open.
+  function tvAsk() {
+    clearTimeout(tvPoll);
+    if (TV || !data || !data.canEdit || tvAsking || document.visibilityState !== 'visible') { return; }
+    tvAsking = true;
+    call('/api/tv', { cache: 'no-store' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(String(r.status))); })
+      .then(tvSet, function () {})
+      .then(function () {
+        tvAsking = false;
+        tvPoll = setTimeout(tvAsk, sheet && sheet.remote ? 1000 : 4000);
+      });
+  }
+  // One press: shown at once as asked, then confirmed by the TV.
+  function tvSend(body, guess) {
+    if (guess) {
+      guess.at = performance.now();
+      guess.until = guess.at + 4000;
+      tvGuess = guess;
+      tvSet(JSON.parse(JSON.stringify(tvNow || { online: true, playing: null })));
+    }
+    return request('POST', '/api/tv/command', body).then(function () {
+      clearTimeout(tvPoll);
+      tvPoll = setTimeout(tvAsk, 600);
+    }, function (e) {
+      tvGuess = null;
+      if (e.status === 409) { tvNow = { online: false, version: null, playing: null }; drawTv(); }
+      if (sheet && sheet.remote) {
+        sheetProblem(sheet, e.message);
+        if (e.status === 409) { sheet.body.querySelector('.notice').dataset.off = '1'; }
+      } else { toast(e.message); }
+    });
+  }
+  function tvPlay(v) {
+    tvSend({ action: 'play', id: v.id }, { id: v.id, position: started(v) ? v.position : 0, duration: v.duration || 0, playing: true });
+  }
+  function tvPause(on) {
+    var p = tvPlaying();
+    if (!p) { return; }
+    tvSend({ action: on ? 'pause' : 'resume' }, { id: p.id, playing: !on });
+  }
+  function tvSkip(by) {
+    var p = tvPlaying();
+    if (!p) { return; }
+    var to = Math.max(0, tvPos() + by);
+    if (p.duration > 0) { to = Math.min(to, Math.max(0, p.duration - 1)); }
+    tvSend({ action: 'seek', to: to }, { id: p.id, position: to, seek: true });
+  }
+
+  // Everything that shows the TV: the light on the bar's TV button, the strip above the library and the open remote.
+  function drawTv() {
+    if (TV || !data) { return; }
+    var p = tvPlaying(), v = p && videoOf(p.id);
+    var online = !!(tvNow && tvNow.online);
+    var btn = $('tv');
+    btn.classList.toggle('live', online);
+    btn.setAttribute('aria-label', online ? 'TV, on' : 'TV');
+    var strip = $('ontv');
+    strip.hidden = !v;
+    if (v) {
+      if (strip.dataset.id !== String(v.id)) {
+        strip.dataset.id = v.id;
+        var pic = $('ontv-pic');
+        pic.replaceChildren();
+        if (v.poster) { var img = el('img'); img.alt = ''; img.src = v.poster; pic.appendChild(img); }
+        $('ontv-name').textContent = v.title;
+        $('ontv-open').setAttribute('aria-label', 'On the TV: ' + v.title + '. Open the remote');
+      }
+      var b = $('ontv-pp');
+      b.innerHTML = p.playing ? I_PAUSE : I_PLAY;
+      b.setAttribute('aria-label', p.playing ? 'Pause the TV' : 'Play on the TV');
+    }
+    if (sheet && sheet.remote) { sheet.draw(); }
+    drawTvTime();
+    // While a film plays the times move on every half second, without asking the server.
+    var moving = !!(p && p.playing);
+    if (moving && !tvTick) { tvTick = setInterval(drawTvTime, 500); }
+    if (!moving && tvTick) { clearInterval(tvTick); tvTick = null; }
+  }
+  function drawTvTime() {
+    var p = tvPlaying();
+    if (!p) { return; }
+    var at = tvPos();
+    if (!$('ontv').hidden) {
+      $('ontv-time').textContent = p.duration > 0 ? left(p.duration - at) : clock(at);
+      $('ontv-fill').style.setProperty('--p', (p.duration > 0 ? Math.min(100, at / p.duration * 100) : 0).toFixed(1) + '%');
+    }
+    if (sheet && sheet.remote && sheet.time) { sheet.time(at, p.duration); }
+  }
+
+  // The TV sheet: the remote while the TV app is open; otherwise how to open or install it.
   function openTv() {
-    openSheet('TV app', null, function (body) {
+    openSheet('TV', null, function (body, me) {
+      me.remote = true;
+      // ── The TV app is open: the film on it, its keys, and the library to send it something else ──
+      var on = el('div', 'remote');
+      var now = el('div', 'rnow');
+      var rpic = el('div', 'rpic');
+      var rname = el('div', 'rname');
+      var seek = el('input', 'rseek');
+      seek.type = 'range';
+      seek.min = '0';
+      seek.step = '1';
+      seek.setAttribute('aria-label', 'Where the film is');
+      var times = el('div', 'rtimes');
+      var tAt = el('span'), tLeft = el('span');
+      times.appendChild(tAt);
+      times.appendChild(tLeft);
+      var keys = el('div', 'rkeys');
+      function key(cls, label, html, go) {
+        var k = el('button', 'rkey ' + cls);
+        k.type = 'button';
+        k.setAttribute('aria-label', label);
+        k.innerHTML = html;
+        k.addEventListener('click', go);
+        keys.appendChild(k);
+        return k;
+      }
+      key('', 'Back 10 seconds', skipIcon(true, 10), function () { tvSkip(-10); });
+      var pp = key('big', 'Pause', I_PAUSE, function () { var p = tvPlaying(); if (p) { tvPause(p.playing); } });
+      key('', 'Forward 30 seconds', skipIcon(false, 30), function () { tvSkip(30); });
+      var stop = el('button', 'btn small rstop');
+      stop.type = 'button';
+      stop.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
+      stop.appendChild(el('span', null, 'Stop'));
+      stop.addEventListener('click', function () { tvSend({ action: 'stop' }, { stop: true }); });
+      now.appendChild(rpic);
+      now.appendChild(rname);
+      now.appendChild(seek);
+      now.appendChild(times);
+      now.appendChild(keys);
+      now.appendChild(stop);
+      var idle = el('div', 'rnone');
+      idle.innerHTML = '<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="9" y="12" width="46" height="31" rx="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M23 52h18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+      idle.appendChild(el('b', null, 'Pick a film'));
+      on.appendChild(now);
+      on.appendChild(idle);
+      on.appendChild(el('h2', null, 'Play on TV'));
+      var list = el('ul', 'rlist');
+      // Half-watched films first, the one watched last on top; then the rest as the library shows them.
+      var going = data.videos.filter(started).sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); });
+      going.concat(data.videos.filter(function (v) { return !started(v); })).forEach(function (v) {
+        var li = el('li');
+        var row = el('button', 'rrow');
+        row.type = 'button';
+        row.dataset.id = v.id;
+        row.setAttribute('aria-label', 'Play ' + v.title + ' on the TV');
+        var t = el('span', 'th');
+        if (v.poster) { var img = el('img'); img.alt = ''; img.loading = 'lazy'; img.src = v.poster; t.appendChild(img); }
+        row.appendChild(t);
+        row.appendChild(el('b', null, v.title));
+        if (v.duration) { row.appendChild(el('span', null, started(v) ? left(v.duration - v.position) : clock(v.duration))); }
+        row.addEventListener('click', function () { tvPlay(v); body.scrollTo({ top: 0, behavior: 'smooth' }); });
+        li.appendChild(row);
+        list.appendChild(li);
+      });
+      on.appendChild(list);
+
+      // ── The TV app is not open ──
+      var off = el('div', 'roff');
+      var closed = el('div', 'rnone');
+      closed.innerHTML = idle.innerHTML.replace('<b>Pick a film</b>', '');
+      closed.appendChild(el('b', null, 'Open Stream on the TV'));
+      off.appendChild(closed);
+      off.appendChild(el('h2', null, 'Install'));
       var steps = el('ol', 'steps');
       function step(n, words, value) {
         var li = el('li');
@@ -621,9 +845,11 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       step(1, 'On the TV, open the Downloader app');
       step(2, 'Type this address', location.host + '/tv.apk');
       step(3, 'Install, open Stream, sign in as', 'tv');
-      body.appendChild(steps);
+      off.appendChild(steps);
+      body.appendChild(on);
+      body.appendChild(off);
       var foot = el('div', 'tvfoot');
-      foot.appendChild(el('span', 'ver', data.tvApp ? 'Version ' + data.tvApp.name : 'Not published yet'));
+      foot.appendChild(el('span', 'ver', data.tvApp ? 'TV app ' + data.tvApp.name : 'Not published yet'));
       if (data.tvApp) {
         var a = el('a', 'btn small', 'Download');
         a.href = '/tv.apk';
@@ -631,7 +857,48 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         foot.appendChild(a);
       }
       body.appendChild(foot);
+
+      var dragging = false, shownId = null;
+      seek.addEventListener('pointerdown', function () { dragging = true; });
+      seek.addEventListener('input', function () { dragging = true; tAt.textContent = clock(+seek.value); });
+      seek.addEventListener('change', function () {
+        dragging = false;
+        var p = tvPlaying();
+        if (p) { tvSend({ action: 'seek', to: +seek.value }, { id: p.id, position: +seek.value, seek: true }); }
+      });
+      seek.addEventListener('blur', function () { dragging = false; });
+      me.time = function (at, duration) {
+        if (duration > 0) { seek.max = String(Math.round(duration)); }
+        if (!dragging) { seek.value = String(Math.round(at)); tAt.textContent = clock(at); }
+        tLeft.textContent = duration > 0 ? '-' + clock(Math.max(0, duration - at)) : '';
+        seek.style.setProperty('--p', (duration > 0 ? Math.min(100, (dragging ? +seek.value : at) / duration * 100) : 0).toFixed(2) + '%');
+      };
+      me.draw = function () {
+        var online = !!(tvNow && tvNow.online);
+        on.hidden = !online;
+        off.hidden = online;
+        var p = tvPlaying(), v = p && videoOf(p.id);
+        now.hidden = !v;
+        idle.hidden = !!v;
+        if (v && shownId !== v.id) {
+          shownId = v.id;
+          rpic.replaceChildren();
+          if (v.poster) { var img = el('img'); img.alt = ''; img.src = v.poster; rpic.appendChild(img); }
+          rname.textContent = v.title;
+        }
+        if (!v) { shownId = null; }
+        if (p) {
+          pp.innerHTML = p.playing ? I_PAUSE : I_PLAY;
+          pp.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
+          me.time(tvPos(), p.duration);
+        }
+        list.querySelectorAll('.rrow').forEach(function (r) { r.classList.toggle('on', !!v && r.dataset.id === String(v.id)); });
+        var n = body.querySelector('.notice');
+        if (n && online && n.dataset.off) { n.remove(); }
+      };
+      me.draw();
     });
+    tvAsk();
   }
 
   // ── Adding videos ──
@@ -789,6 +1056,8 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     else if (e.key === 'Escape') { if (q.value) { q.value = ''; query = ''; render(); } else { q.blur(); } }
   });
   $('tv').addEventListener('click', openTv);
+  $('ontv-open').addEventListener('click', openTv);
+  $('ontv-pp').addEventListener('click', function () { var p = tvPlaying(); if (p) { tvPause(p.playing); } });
 
   // ── The TV: one lit tile, moved with the remote's arrows ──
   function stops() { return Array.prototype.slice.call(document.querySelectorAll('#pages .tvnew, #pages .play')).filter(function (b) { return b.offsetParent !== null; }); }
@@ -880,12 +1149,66 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     updateState: function (state, percent) {
       updating = state === 'downloading' ? 'Downloading ' + Math.round(percent || 0) + '%' : state === 'installing' ? 'Installing' : state === 'failed' ? 'Update failed. Try again' : '';
       if (data) { drawTvNew(); }
+    },
+    // What the TV's player is doing (id null: nothing), passed on so the owner's phone can show it.
+    state: function (id, position, duration, playing) {
+      tvLast = id == null ? null : { id: +id, position: position, duration: duration, playing: !!playing };
+      tvTell();
+    },
+    // The app left the screen (Home, the TV asleep) or came back: the line to the phone closes and opens with it.
+    away: function (gone) {
+      tvAway = !!gone;
+      if (!gone) { tvWait = 0; tvListen(); return; }
+      clearTimeout(tvAgain);
+      if (tvLine) { tvLine.close(); tvLine = null; }
+      if (tvKey) { request('POST', '/api/tv/state', { tv: tvKey, gone: true }).catch(function () {}); }
     }
   };
+
+  // ── The TV listens for the phone ──
+  // TV apps from 1.1 on (they can be steered from the page: StreamTV.control) keep a line open to the server while
+  // they are on screen. The phone's presses arrive down it; what the player does goes back up as it happens.
+  var tvKey = null, tvLine = null, tvWait = 0, tvAgain = null, tvAway = false, tvLast = null;
+  function tvListen() {
+    clearTimeout(tvAgain);
+    if (!TV || !bridge || !bridge.control || tvAway || tvLine || !window.EventSource) { return; }
+    if (!tvKey) { tvKey = uploadId().slice(0, 16); }
+    var v = 0;
+    try { v = +bridge.version() || 0; } catch (e) {}
+    var line = tvLine = new EventSource('/api/tv/listen?tv=' + tvKey + '&v=' + v);
+    line.addEventListener('hello', function () { tvWait = 0; tvTell(); });
+    line.addEventListener('command', function (e) {
+      var c = null;
+      try { c = JSON.parse(e.data); } catch (x) {}
+      if (c) { tvDo(c); }
+    });
+    line.onerror = function () {
+      // Still connecting: the browser tries again by itself. Closed for good (refused, signed out): later, by hand.
+      if (line.readyState !== 2 || tvLine !== line) { return; }
+      tvLine = null;
+      tvWait = Math.min(30000, tvWait ? tvWait * 2 : 2000);
+      tvAgain = setTimeout(tvListen, tvWait);
+    };
+  }
+  function tvTell() {
+    if (!tvKey || tvAway) { return; }
+    var s = tvLast || {};
+    request('POST', '/api/tv/state', { tv: tvKey, id: s.id == null ? null : s.id, position: s.position, duration: s.duration, playing: !!s.playing })
+      .catch(function () {});
+  }
+  function tvDo(c) {
+    if (c.action === 'play') {
+      // The library asked for again first, so the film starts where it was last left, on any screen.
+      load().then(function () { var v = videoOf(c.id); if (v) { play(v); } });
+      return;
+    }
+    try { bridge.control(String(c.action), typeof c.to === 'number' ? c.to : -1); } catch (e) {}
+  }
 
   // ── Start ──
   drawKept();
   load();
+  tvListen();
   // The token every change needs is fetched ahead, so the first save of a film's place is not held up by it.
   var opened = window.osmosisStartDone || Promise.resolve();
   opened.then(function () { setTimeout(function () { if (data && (data.canWatch || data.canEdit)) { csrfToken().catch(function () {}); } }, 1500); });
