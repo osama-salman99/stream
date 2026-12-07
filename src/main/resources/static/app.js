@@ -390,7 +390,18 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       var box = el('div', 'cant');
       box.innerHTML = '<svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><rect x="9" y="12" width="46" height="31" rx="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M26 22l12 12M38 22 26 34" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><path d="M23 52h18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
       box.appendChild(el('b', null, navigator.onLine === false ? 'No connection' : 'Can’t play here'));
-      box.appendChild(el('span', null, navigator.onLine === false ? '' : 'This file plays in the TV app.'));
+      var tvOpen = !TV && navigator.onLine !== false && tvNow && tvNow.online && data && data.canEdit;
+      if (tvOpen) {
+        // The TV app is open now: the way on is one press.
+        var send = el('button', 'btn primary tvsend');
+        send.type = 'button';
+        send.innerHTML = I_TV;
+        send.appendChild(el('span', null, 'Play on TV'));
+        send.addEventListener('click', function () { shut(false); tvPlay(v); openTv(); });
+        box.appendChild(send);
+      } else {
+        box.appendChild(el('span', null, navigator.onLine === false ? '' : 'This file plays in the TV app.'));
+      }
       stage.appendChild(box);
       me.cant = box;
       me.failed = true;
