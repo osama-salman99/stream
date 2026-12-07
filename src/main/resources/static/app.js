@@ -42,8 +42,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     return (m >= 60 ? Math.floor(m / 60) + ' h ' + (m % 60 ? m % 60 + ' min' : '') : m + ' min').trim() + ' left';
   }
   function size(n) {
-    if (n >= 1073741824) { return (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB'; }
-    if (n >= 1048576) { return Math.round(n / 1048576) + ' MB'; }
+    // The next unit from 1000 on, so nothing reads "1006 KB".
+    if (n >= 1048576000) { return (n / 1073741824).toFixed(n >= 10737418240 ? 0 : 1) + ' GB'; }
+    if (n >= 1024000) { return Math.max(1, Math.round(n / 1048576)) + ' MB'; }
     return Math.max(1, Math.round(n / 1024)) + ' KB';
   }
   function sharp(v) {
