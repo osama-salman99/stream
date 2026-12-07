@@ -666,10 +666,15 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     clearTimeout(tvPoll);
     if (TV || !data || !data.canEdit || tvAsking || document.visibilityState !== 'visible') { return; }
     tvAsking = true;
-    call('/api/tv', { cache: 'no-store' })
+    // An answer that never comes is given up after 8 s, and a failure anywhere still lines up the next ask.
+    var ctl = window.AbortController ? new AbortController() : null;
+    var giveUp = setTimeout(function () { if (ctl) { ctl.abort(); } }, 8000);
+    call('/api/tv', { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(new Error(String(r.status))); })
-      .then(tvSet, function () {})
+      .then(tvSet)
+      .catch(function () {})
       .then(function () {
+        clearTimeout(giveUp);
         tvAsking = false;
         tvPoll = setTimeout(tvAsk, sheet && sheet.remote ? 1000 : 4000);
       });
@@ -680,7 +685,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       guess.at = performance.now();
       guess.until = guess.at + 4000;
       tvGuess = guess;
-      tvSet(JSON.parse(JSON.stringify(tvNow || { online: true, playing: null })));
+      var copy = JSON.parse(JSON.stringify(tvNow || { online: true, playing: null }));
+      // Where the film stands this moment, not where it stood at the last answer.
+      if (copy.playing) { copy.playing.position = tvPos(); }
+      tvSet(copy);
     }
     return request('POST', '/api/tv/command', body).then(function () {
       clearTimeout(tvPoll);
@@ -867,6 +875,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         if (p) { tvSend({ action: 'seek', to: +seek.value }, { id: p.id, position: +seek.value, seek: true }); }
       });
       seek.addEventListener('blur', function () { dragging = false; });
+      // A tap that moves nothing sends no change (and iOS never focuses the bar): letting go ends the drag too.
+      seek.addEventListener('pointerup', function () { dragging = false; });
+      seek.addEventListener('pointercancel', function () { dragging = false; });
       me.time = function (at, duration) {
         if (duration > 0) { seek.max = String(Math.round(duration)); }
         if (!dragging) { seek.value = String(Math.round(at)); tAt.textContent = clock(at); }
@@ -1158,7 +1169,8 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     // The app left the screen (Home, the TV asleep) or came back: the line to the phone closes and opens with it.
     away: function (gone) {
       tvAway = !!gone;
-      if (!gone) { tvWait = 0; tvListen(); return; }
+      // Back: a new key, so the "gone" sent for the old one, if it arrives late, cannot close this line.
+      if (!gone) { tvWait = 0; tvKey = null; tvListen(); return; }
       clearTimeout(tvAgain);
       if (tvLine) { tvLine.close(); tvLine = null; }
       if (tvKey) { request('POST', '/api/tv/state', { tv: tvKey, gone: true }).catch(function () {}); }
