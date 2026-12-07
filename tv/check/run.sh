@@ -106,6 +106,8 @@ holds "Right jumps 30 seconds on" "$(since 'jumped to' | grep -o 'to [0-9]* s')"
 shot 05-jumped
 mark; key KEYCODE_DPAD_LEFT 3
 holds "Left jumps 10 seconds back" "$(since 'jumped to' | grep -o 'to [0-9]* s')" "to (2[0-9]|3[0-9]) s"
+# On the emulator a jump back can take ten seconds to fill again; OK pressed before then only cancels a start.
+seen " playing$" 30 || note "still filling after the jump back" "yes"
 mark; key KEYCODE_DPAD_CENTER 2
 seen "not playing" 5; yes "OK pauses" $?
 shot 06-paused
