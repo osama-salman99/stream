@@ -500,7 +500,10 @@ public class MainActivity extends Activity {
         long length = player.getDuration();
         double seconds = Math.max(0, player.getCurrentPosition()) / 1000.0;
         double total = length == C.TIME_UNSET ? 0 : length / 1000.0;
-        boolean playing = player.getPlayWhenReady() && player.getPlaybackState() != Player.STATE_ENDED;
+        // Not playing once it ended, stopped or failed: the phone then shows Play and a still clock, as the TV does.
+        int state = player.getPlaybackState();
+        boolean playing = player.getPlayWhenReady() && player.getPlayerError() == null
+                && state != Player.STATE_ENDED && state != Player.STATE_IDLE;
         tellPage("state(" + JSONObject.quote(playingId) + String.format(Locale.US, ",%.1f,%.1f,", seconds, total) + playing + ")");
     }
 
@@ -589,6 +592,7 @@ public class MainActivity extends Activity {
                 troubleWhy.setText(error.getErrorCodeName().replace("ERROR_CODE_", "").replace('_', ' ').toLowerCase(Locale.ROOT));
                 trouble.setVisibility(View.VISIBLE);
                 playerView.hideController();
+                tellState();
             }
         });
         playerView.setPlayer(player);
@@ -605,6 +609,8 @@ public class MainActivity extends Activity {
         playerView.showController();
         main.removeCallbacks(reportByItself);
         main.postDelayed(reportByItself, REPORT_EVERY_MS);
+        // The phone hears of the new film at once, not only once it starts (that can take seconds).
+        tellState();
     }
 
     /** Closes the player and hands the page where the film stands, so "Continue" is right at once. */

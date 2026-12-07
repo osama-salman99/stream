@@ -36,7 +36,6 @@ focus_named() { js "(function(){var b=[].find.call(document.querySelectorAll('#p
 texts() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml"; python3 tv/check/ui.py texts "$OUT/ui.xml"; }
 tap() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml"; local at; at="$(python3 tv/check/ui.py find "$OUT/ui.xml" "$1")" || return 1; adb shell input tap $at; }
 version() { adb shell dumpsys package "$PKG" | grep -o 'versionCode=[0-9]*' | head -1; }
-# 1 while the app is the one on screen (the TV lists it on one line or two, depending on its version).
 # The owner's phone, as the test copy sees it: signed in, with the page's own CSRF token kept in a cookie jar.
 PHONE="http://127.0.0.1:18330"
 JAR="$OUT/phone-jar.txt"
@@ -50,6 +49,7 @@ for k in sys.argv[1].split("."):
 print("none" if s is None else str(s).lower())' "$1"; }
 # Waits until a field of the status reads as wanted (up to $3 seconds); prints what it read last.
 phone_wait() { local i v=""; for i in $(seq 1 "$3"); do v="$(phone_status "$1")"; [ "$v" = "$2" ] && break; sleep 1; done; echo "$v"; }
+# 1 while the app is the one on screen (the TV lists it on one line or two, depending on its version).
 front() { if adb shell dumpsys activity activities | grep -i 'resumedactivity' | grep -q "$PKG"; then echo 1; else echo 0; fi; }
 
 adb logcat -G 16M
@@ -98,7 +98,7 @@ say "Playing"
 focus_named "Harbour at dusk" > /dev/null
 mark; key KEYCODE_DPAD_CENTER
 seen "play [0-9]+ from 0 s" 10; yes "OK on a video starts the TV's own player" $?
-seen " playing" 60; yes "the film plays" $?
+seen ": playing[[:space:]]*$" 60; yes "the film plays" $?
 sleep 7
 shot 04-playing
 mark; key KEYCODE_DPAD_RIGHT 3
@@ -107,12 +107,12 @@ shot 05-jumped
 mark; key KEYCODE_DPAD_LEFT 3
 holds "Left jumps 10 seconds back" "$(since 'jumped to' | grep -o 'to [0-9]* s')" "to (2[0-9]|3[0-9]) s"
 # On the emulator a jump back can take ten seconds to fill again; OK pressed before then only cancels a start.
-seen ": playing$" 30 || note "still filling after the jump back" "yes"
+seen ": playing[[:space:]]*$" 30 || note "still filling after the jump back" "yes"
 mark; key KEYCODE_DPAD_CENTER 2
 seen "not playing" 5; yes "OK pauses" $?
 shot 06-paused
 mark; key KEYCODE_DPAD_CENTER 2
-seen " playing" 10; yes "OK plays again" $?
+seen ": playing[[:space:]]*$" 10; yes "OK plays again" $?
 key KEYCODE_DPAD_UP 1.5
 shot 07-player-buttons
 # The buttons put themselves away after four seconds, and the picture above takes about that long: Up once more
@@ -132,7 +132,7 @@ js "(function(){var b=document.querySelector('#continue .play');b.focus();return
 mark; key KEYCODE_DPAD_CENTER
 seen "play [0-9]+ from [1-9][0-9]* s" 10; yes "Continue starts where the film was left" $?
 note "started" "$(since 'play [0-9]+ from')"
-seen " playing" 60; yes "it plays from there" $?
+seen ": playing[[:space:]]*$" 60; yes "it plays from there" $?
 mark; key KEYCODE_MEDIA_PLAY_PAUSE 2
 seen "not playing" 5; yes "the remote's Play/Pause key pauses" $?
 mark; key KEYCODE_MEDIA_STOP 2
@@ -150,7 +150,7 @@ holds "a finished film is not offered under Continue" "$(js "'[' + [].map.call(d
 say "An MKV file with HEVC picture"
 focus_named "Old test tape" > /dev/null
 mark; key KEYCODE_DPAD_CENTER
-if seen " playing|player error" 60 && since " playing|player error" | grep -q " playing"; then echo "PASS the MKV file plays"; else echo "FAIL the MKV file plays: $(since 'player error')"; fi | tee -a "$OUT/results.txt"
+if seen ": playing[[:space:]]*$|player error" 60 && since ": playing[[:space:]]*$|player error" | grep -q ": playing[[:space:]]*$"; then echo "PASS the MKV file plays"; else echo "FAIL the MKV file plays: $(since 'player error')"; fi | tee -a "$OUT/results.txt"
 sleep 5
 shot 10-mkv
 key KEYCODE_BACK 1.5
@@ -160,7 +160,7 @@ sleep 2
 say "A WebM file"
 focus_named "Cooking show" > /dev/null
 mark; key KEYCODE_DPAD_CENTER
-if seen " playing|player error" 60 && since " playing|player error" | grep -q " playing"; then echo "PASS the WebM file plays"; else echo "FAIL the WebM file plays: $(since 'player error')"; fi | tee -a "$OUT/results.txt"
+if seen ": playing[[:space:]]*$|player error" 60 && since ": playing[[:space:]]*$|player error" | grep -q ": playing[[:space:]]*$"; then echo "PASS the WebM file plays"; else echo "FAIL the WebM file plays: $(since 'player error')"; fi | tee -a "$OUT/results.txt"
 sleep 3
 mark; key KEYCODE_MEDIA_STOP 2
 seen "player closed" 5 || key KEYCODE_BACK 2
@@ -170,7 +170,7 @@ same "the phone sees the TV app is open" "$(phone_wait online true 20)" "true"
 harbour="$(curl -fsS -H "Cookie: osmosis_sso=$COOKIE" "$PHONE/api/library" | python3 -c 'import json,sys; print([v["id"] for v in json.load(sys.stdin)["videos"] if v["title"].startswith("Harbour")][0])')"
 mark; same "the phone sends a film" "$(phone_send "{\"action\":\"play\",\"id\":$harbour}")" "200"
 seen "play $harbour from" 15; yes "the TV starts that film" $?
-seen " playing" 60; yes "and plays it" $?
+seen ": playing[[:space:]]*$" 60; yes "and plays it" $?
 same "the phone sees it playing" "$(phone_wait playing.playing true 15)" "true"
 same "the phone sees which film" "$(phone_status playing.id)" "$harbour"
 sleep 4
@@ -182,7 +182,7 @@ mark; same "the phone jumps to a minute in" "$(phone_send '{"action":"seek","to"
 seen "jumped to" 10; holds "the TV jumps there" "$(since 'jumped to' | grep -o 'to [0-9]* s')" "to (59|60|61) s"
 holds "the phone sees where it stands" "$(phone_wait playing.position 60.0 10)" "^(59|60|61)"
 mark; same "the phone plays again" "$(phone_send '{"action":"resume"}')" "200"
-seen " playing" 10; yes "the TV plays again" $?
+seen ": playing[[:space:]]*$" 10; yes "the TV plays again" $?
 mark; same "the phone stops" "$(phone_send '{"action":"stop"}')" "200"
 seen "player closed" 10; yes "the TV closes the film" $?
 same "the phone sees nothing playing" "$(phone_wait playing none 10)" "none"
