@@ -100,6 +100,9 @@ mark; key KEYCODE_DPAD_CENTER 2
 seen " playing" 10; yes "OK plays again" $?
 key KEYCODE_DPAD_UP 1.5
 shot 07-player-buttons
+# The buttons put themselves away after four seconds, and the picture above takes about that long: Up once more
+# brings them back, so the Back that follows meets them on screen.
+key KEYCODE_DPAD_UP 0.5
 mark; key KEYCODE_BACK 1.5
 if seen "player closed" 1; then echo "FAIL the first Back only puts the player's buttons away" | tee -a "$OUT/results.txt"; else echo "PASS the first Back only puts the player's buttons away" | tee -a "$OUT/results.txt"; key KEYCODE_BACK 1; fi
 seen "player closed" 8; yes "Back closes the film" $?

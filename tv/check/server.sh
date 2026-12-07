@@ -32,7 +32,8 @@ mk "Mountain hike.mp4" smptebars 90 "${x264[@]}"
 mk "Garden party.mp4" rgbtestsrc 60 "${x264[@]}"
 # The kind a browser cannot play and the TV's own player can: an MKV file with HEVC picture.
 mk "Old test tape.mkv" pal75bars 60 -c:v libx265 -preset ultrafast -x265-params log-level=error -pix_fmt yuv420p -c:a aac
-mk "Cooking show episode 4.webm" yuvtestsrc 60 -c:v libvpx-vp9 -b:v 300k -deadline realtime -cpu-used 8 -c:a libopus
+# (Its picture in the ordinary 4:2:0 form: the test pattern's own 4:4:4 makes a kind of VP9 no TV decodes.)
+mk "Cooking show episode 4.webm" yuvtestsrc 60 -c:v libvpx-vp9 -pix_fmt yuv420p -b:v 300k -deadline realtime -cpu-used 8 -c:a libopus
 # Short enough to be watched to its end during the check.
 mk "Ten seconds.mp4" testsrc 10 "${x264[@]}"
 # Old enough for the folder scan to take them at once.
