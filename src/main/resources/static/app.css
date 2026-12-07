@@ -210,7 +210,10 @@ h2::before {
 /* ── The library ── posters, two across on a phone. One tile: the picture, and the name under it. */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
 .rail { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; overscroll-behavior-x: contain;
-    margin: -4px calc(50% - 50vw / var(--z)); padding: 4px calc(50vw / var(--z) - 50%); scroll-padding-inline: calc(50vw / var(--z) - 50%); }
+    margin: -4px calc(50% - 50vw / var(--z)); padding: 4px calc(50vw / var(--z) - 50%); 
+    /* Not a percentage: here that counts from the row's own width, the whole screen, and came to 0, so the first poster
+       was pulled against the screen's edge. */
+    scroll-padding-left: calc(16px + env(safe-area-inset-left)); scroll-padding-right: calc(16px + env(safe-area-inset-right)); }
 .rail::-webkit-scrollbar { display: none; }
 .rail .tile { flex: 0 0 min(74%, 300px); scroll-snap-align: start; }
 /* One film half watched: it gets the row to itself. */
