@@ -376,10 +376,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     video.addEventListener('pause', function () { if (!me.closed && !video.ended) { send(false); } });
     // Watched to the end: it is marked watched and the library comes back, since there is nothing left to see here.
     video.addEventListener('ended', function () { shut(true); });
-    // "Can't play here": shown when the browser says so, and also when it says nothing. An iPhone given an MKV file
-    // reports no fault and keeps loading for ever, so a kind the browser itself calls unplayable gets five seconds
-    // to prove otherwise (Chrome does play some MKV files) before the page says it. If the film arrives after all,
-    // the words go.
+    // "Can't play here": shown when the browser says so, and also when it says nothing. An iPhone given an MKV or a
+    // WebM file reports no fault and keeps loading for ever. So a kind the browser itself calls unplayable gets five
+    // seconds to prove otherwise (Chrome does play some MKV files), any other kind fifteen, before the page says
+    // it. If the film arrives after all, the words go.
     function cant() {
       if (me.closed || me.cant) { return; }
       var box = el('div', 'cant');
@@ -393,7 +393,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     video.addEventListener('error', function () { if (video.error) { cant(); } });
     var known = '';
     try { known = video.canPlayType(v.type || ''); } catch (e) {}
-    if (!known) { me.wait = setTimeout(function () { if (!video.readyState && !video.error) { cant(); } }, 5000); }
+    me.wait = setTimeout(function () { if (!video.readyState && !video.error) { cant(); } }, known ? 15000 : 5000);
     video.addEventListener('loadedmetadata', function () {
       clearTimeout(me.wait);
       if (me.cant && !video.error) { me.cant.remove(); me.cant = null; me.failed = false; }
