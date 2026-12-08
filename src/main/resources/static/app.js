@@ -1562,11 +1562,19 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       tvAgain = setTimeout(tvListen, tvWait);
     };
   }
+  // One report at a time, the newest sent next: two in flight can land in either order, and a "playing" landing
+  // after the "stopped" left the phone showing a film the TV had closed.
+  var tvTelling = 0, tvTellAgain = false;
   function tvTell() {
     if (!tvKey || tvAway) { return; }
+    // A report stuck for 8 s (a dead connection) no longer holds the next one back.
+    if (tvTelling && Date.now() - tvTelling < 8000) { tvTellAgain = true; return; }
+    var mine = tvTelling = Date.now();
+    tvTellAgain = false;
     var s = tvLast || {};
+    function next() { if (tvTelling !== mine) { return; } tvTelling = 0; if (tvTellAgain) { tvTell(); } }
     request('POST', '/api/tv/state', { tv: tvKey, id: s.id == null ? null : s.id, position: s.position, duration: s.duration, playing: !!s.playing })
-      .catch(function () {});
+      .then(next, next);
   }
   function tvDo(c) {
     if (c.action === 'play') {
