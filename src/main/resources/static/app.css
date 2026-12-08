@@ -372,7 +372,6 @@ h2::before {
 .steps .v { grid-column: 2; justify-self: start; max-width: 100%; min-height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(var(--lift), .14); background: rgba(var(--lift), .07);
     color: var(--text); font: 600 15px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; text-align: left; cursor: pointer; touch-action: manipulation; }
 .steps .v:active { background: rgba(var(--lift), .14); }
-.tvfoot { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
 
 /* ── The TV is on ── a lit dot on the bar's TV button. */
 .tool { position: relative; }
@@ -440,7 +439,6 @@ h2::before {
 .rrow.on { background: color-mix(in srgb, var(--brand) 12%, transparent); }
 .rrow.on b { color: var(--brand-ink); }
 .tvsend { margin-bottom: 10px; }
-.tvfoot .ver { flex: 1; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
 
 /* ── The player ── over everything, on black, whatever the theme. It hangs on <html>. */
 .player { position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #000; color: #F2F7F6;

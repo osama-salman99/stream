@@ -916,15 +916,6 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       off.appendChild(steps);
       body.appendChild(on);
       body.appendChild(off);
-      var foot = el('div', 'tvfoot');
-      foot.appendChild(el('span', 'ver', data.tvApp ? 'TV app ' + data.tvApp.name : 'Not published yet'));
-      if (data.tvApp) {
-        var a = el('a', 'btn small', 'Download');
-        a.href = '/tv.apk';
-        a.setAttribute('download', 'stream-tv.apk');
-        foot.appendChild(a);
-      }
-      body.appendChild(foot);
 
       var dragging = false, shownId = null;
       seek.addEventListener('pointerdown', function () { dragging = true; });
