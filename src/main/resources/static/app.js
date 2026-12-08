@@ -744,6 +744,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       if (me.closed) { return; }
       me.closed = true;
       player = null;
+      root.classList.remove('film-open');
       var pos = ended ? (length() || now()) : now(), dur = length();
       if (!me.failed && (pos > 0 || ended)) {
         saveLeft(v.id, pos, dur, true);
@@ -875,6 +876,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     };
 
     root.appendChild(layer);
+    if (!TV) { root.classList.add('film-open'); }
     video.src = fileOf(v) + (at ? '#t=' + Math.floor(at) : '');
     requestAnimationFrame(function () { layer.classList.add('on'); });
     var p = video.play();

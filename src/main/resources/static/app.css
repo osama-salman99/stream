@@ -454,6 +454,10 @@ h2::before {
 /* ── The player ── over everything, on black, whatever the theme. It hangs on <html>. The film fills the screen; its
    own controls float over it (shown on a tap, gone while it plays): the keys in the middle, the time bar and the
    buttons at the bottom, where the thumb is. */
+/* While a film is open the page under it is black and still: a home-screen app on iOS tints the strip under the
+   clock from the page's own background, so the light page showed there as a grey band over the film. */
+html.film-open { background: #000; overflow: hidden; }
+html.film-open body { background: #000; }
 .player { position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #000; color: #F2F7F6;
     font: 500 16px/1.4 'Manrope', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent;
     --lift: 255, 255, 255; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
