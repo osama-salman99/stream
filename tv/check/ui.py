@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Reads what the TV's screen holds (a uiautomator dump).
 ui.py texts <file>            every text on the screen, one per line
+ui.py words <file>            the same plus what the screen says to a screen reader (cards on the TV's home screen)
 ui.py find <file> <pattern>   the middle of the first thing whose text matches (case ignored), as "x y"
 """
 import re
@@ -12,6 +13,11 @@ if sys.argv[1] == 'texts':
     for n in nodes:
         if n.get('text'):
             print(n.get('text'))
+elif sys.argv[1] == 'words':
+    for n in nodes:
+        for k in ('text', 'content-desc'):
+            if n.get(k):
+                print(n.get(k))
 else:
     for n in nodes:
         if re.search(sys.argv[3], n.get('text') or '', re.I):

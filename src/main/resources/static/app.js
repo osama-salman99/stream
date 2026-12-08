@@ -178,7 +178,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         drewKept = false;
         var had = data;
         data = answer;
+        placeLately();
         watchReading();
+        tvRow();
+        resumeAsked();
         // Coming back to the app asks again; an unchanged answer keeps the page as drawn, so nothing flickers.
         if (had && same === lastAnswer) { return; }
         lastAnswer = same;
@@ -371,9 +374,15 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     }
     return request('PUT', '/api/videos/' + id + '/position', body).catch(function () {});
   }
-  // The page shows the new place at once, without waiting for the server.
-  function noteLeft(id, position, duration, ended) {
+  // Where a film now stands, kept in the page's own copy of the library (the server's rules: near the end is
+  // watched, the first seconds are no start).
+  // Places noted here in the last seconds, laid again over a library answer that may have left the server before
+  // they reached it (else a film blinks out of the TV's row and back).
+  var placedLately = {};
+  function place(id, position, duration, ended, when) {
     if (!data) { return; }
+    when = when || Date.now();
+    placedLately[id] = { position: position, duration: duration, ended: ended, when: when };
     data.videos.forEach(function (v) {
       if (String(v.id) !== String(id)) { return; }
       if (!v.duration && duration > 0 && isFinite(duration)) { v.duration = duration; }
@@ -382,10 +391,53 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       if (done) { v.finished = true; v.position = 0; }
       else if (position < 15) { v.position = 0; }
       else { v.finished = false; v.position = position; }
-      v.watchedAt = Date.now();
+      v.watchedAt = when;
     });
+  }
+  function placeLately() {
+    var now = Date.now();
+    Object.keys(placedLately).forEach(function (id) {
+      var p = placedLately[id];
+      if (now - p.when > 20000) { delete placedLately[id]; return; }
+      place(id, p.position, p.duration, p.ended, p.when);
+    });
+  }
+  // The page shows the new place at once, without waiting for the server.
+  function noteLeft(id, position, duration, ended) {
+    if (!data) { return; }
+    place(id, position, duration, ended);
     lastAnswer = null;
     render();
+    tvRow();
+  }
+
+  // ── The TV's home screen ──
+  // The TV app (1.3 on) puts the films begun and not finished in the TV's "Continue watching" row; the page
+  // tells it which, newest first, whenever that changes. Choosing one there opens the app, which asks the page
+  // to play it (resume, below).
+  var rowSent = null;
+  function tvRow() {
+    if (!bridge || !bridge.watchNext || !data || !data.canWatch) { return; }
+    var list = data.videos.filter(function (v) { return v.ready && started(v) && v.duration > 0; })
+      .sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); })
+      .slice(0, 10)
+      .map(function (v) {
+        return { id: String(v.id), title: v.title, position: Math.floor(v.position), duration: Math.floor(v.duration),
+          watchedAt: v.watchedAt || 0, poster: v.poster ? location.origin + v.poster : null };
+      });
+    var text = JSON.stringify(list);
+    if (text === rowSent) { return; }
+    rowSent = text;
+    try { bridge.watchNext(text); } catch (e) { rowSent = null; }
+  }
+  // A film chosen in the TV's row: played from where it was left once the library is here.
+  var resumeId = null;
+  function resumeAsked() {
+    if (resumeId == null || !data) { return; }
+    var id = resumeId, v = null;
+    resumeId = null;
+    data.videos.forEach(function (x) { if (String(x.id) === id) { v = x; } });
+    if (v && v.ready && data.canWatch) { play(v); }
   }
 
   // The player's own controls: over the film, hidden while it plays, back on a tap. The keys and the time bar are the
@@ -1506,11 +1558,20 @@ document.addEventListener('touchstart', function () {}, { passive: true });
 
   // What the TV app calls: its player reporting where the film stands, its Back button, and an update's progress.
   window.streamTv = {
-    progress: function (id, position, duration) { saveLeft(id, position, duration, false); },
+    progress: function (id, position, duration) {
+      saveLeft(id, position, duration, false);
+      place(id, position, duration, false);
+      tvRow();
+    },
     closed: function (id, position, duration, ended) {
       var pos = ended && duration > 0 ? duration : position;
       saveLeft(id, pos, duration, false).then(function () { setTimeout(load, 300); });
       noteLeft(id, pos, duration, !!ended);
+    },
+    // A film chosen in the TV's "Continue watching" row.
+    resume: function (id) {
+      resumeId = String(id);
+      resumeAsked();
     },
     // Back on the remote: true when the page had something to close; otherwise the app leaves.
     back: function () {

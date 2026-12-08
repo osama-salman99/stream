@@ -198,6 +198,42 @@ seen "page: 10.0.2.2" 60
 same "back on screen, the phone sees the TV again" "$(phone_wait online true 30)" "true"
 sleep 3
 
+say "The TV's Continue watching row"
+# Harbour at dusk was left a minute in (from the phone, above): the app puts it in the TV's own row, with where it
+# was left, and choosing it there opens the app and plays it from that place.
+for _ in $(seq 1 20); do grep -Eq 'watch next: [0-9]+ films' "$OUT/app.log" && break; sleep 1; done
+holds "the app keeps the TV's row" "$(grep -E 'watch next: [0-9]+ films' "$OUT/app.log" | tail -1)" "watch next: [1-9][0-9]* films"
+words() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$OUT/ui.xml"; python3 tv/check/ui.py words "$OUT/ui.xml"; }
+row="$(adb shell run-as "$PKG" content query --uri content://android.media.tv/watch_next_program --projection title:internal_provider_id:last_playback_position_millis:duration_millis:poster_art_uri:intent_uri 2>&1 | tr -d '\r')"
+note "the row as the TV keeps it" "$(echo "$row" | head -3 | tr '\n' '|')"
+key KEYCODE_HOME 6
+shot 19-tv-home-row
+home="$(words | tr '\n' '|')"
+note "the TV's home screen" "$home"
+holds "the film is in the TV's row on its home screen" "$home" "Harbour at dusk"
+# Taken out of the row by the owner: only the TV itself may say so (a shell's message is refused), so that path is
+# not driven here. The app does say which entry is the film's.
+holds "the app says which entry the film is" "$(grep -oE "watch next: film $harbour is entry [0-9]+" "$OUT/app.log" | tail -1)" "entry [0-9]+"
+# The film stays in the row while it plays: it never blinks out and back.
+holds "the row did not lose the film while it played" "$(grep -cE 'watch next: 0 films' "$OUT/app.log")" "^0$"
+mark; start -a work.osmosis.stream.tv.RESUME --es film "$harbour"
+seen "resume $harbour" 10; yes "choosing it opens the app" $?
+seen "play $harbour from [1-9][0-9]* s" 20; yes "and plays it from where it was left" $?
+note "started" "$(since 'play [0-9]+ from')"
+seen ": playing[[:space:]]*$" 60; yes "it plays" $?
+sleep 3
+shot 20-resumed-from-row
+mark; same "watched to near its end" "$(phone_send '{"action":"seek","to":177}')" "200"
+seen "player closed at the end" 40; yes "the film ends" $?
+seen "watch next: 0 films" 20; yes "a film watched to the end leaves the row" $?
+adb shell am force-stop "$PKG"
+mark; start -a work.osmosis.stream.tv.RESUME --es film "$harbour" --es stream "$COPY"
+seen "page: 10.0.2.2" 60
+seen "play $harbour from 0 s" 20; yes "from a closed app, a film chosen there still plays (from the start once watched)" $?
+mark; key KEYCODE_MEDIA_STOP 2
+seen "player closed" 5 || key KEYCODE_BACK 2
+sleep 2
+
 say "Back on the library leaves the app"
 key KEYCODE_BACK 3
 same "Back on the library leaves the app" "$(front)" "0"

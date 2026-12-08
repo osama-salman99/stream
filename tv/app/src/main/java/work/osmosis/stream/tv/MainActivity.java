@@ -102,6 +102,11 @@ public class MainActivity extends Activity {
     private String stream = STREAM;
 
     private boolean loadFailed;
+    /** Stream's page has finished loading and can be spoken to. */
+    private boolean pageReady;
+    /** A film chosen in the TV's "Continue watching" row, kept until the page can be asked to play it. */
+    private String resumeFilm;
+    private WatchNext watchNext;
     private boolean updating;
     private boolean started;
 
@@ -120,6 +125,7 @@ public class MainActivity extends Activity {
         trouble = findViewById(R.id.trouble);
         troubleWhy = findViewById(R.id.trouble_why);
 
+        watchNext = new WatchNext(this);
         setUpPage();
         setUpPlayerView();
         retry.setOnClickListener(v -> tryAgain());
@@ -132,6 +138,7 @@ public class MainActivity extends Activity {
         }
 
         testHooks(getIntent());
+        askedToResume(getIntent());
         Log.i(TAG, "version " + BuildConfig.VERSION_CODE + ", browser " + web.getSettings().getUserAgentString());
         web.loadUrl(stream + "/");
     }
@@ -141,6 +148,29 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         if (testHooks(intent)) {
             tryAgain();
+        }
+        askedToResume(intent);
+    }
+
+    /** Opened from the TV's "Continue watching" row: the page plays that film from where it was left. */
+    private void askedToResume(Intent intent) {
+        if (intent == null || !WatchNext.ACTION_RESUME.equals(intent.getAction())) {
+            return;
+        }
+        String id = intent.getStringExtra(WatchNext.EXTRA_FILM);
+        if (!WatchNext.validId(id)) {
+            Log.i(TAG, "resume refused");
+            return;
+        }
+        Log.i(TAG, "resume " + id);
+        resumeFilm = id;
+        passOnResume();
+    }
+
+    private void passOnResume() {
+        if (resumeFilm != null && pageReady && !loadFailed && onStream()) {
+            tellPage("resume&&window.streamTv.resume(" + JSONObject.quote(resumeFilm) + ")");
+            resumeFilm = null;
         }
     }
 
@@ -276,12 +306,19 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                pageReady = false;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 Uri u = Uri.parse(url);
                 Log.i(TAG, "page: " + u.getHost() + (loadFailed ? " (failed)" : ""));
                 if (loadFailed) {
                     return;
                 }
+                pageReady = ofStream(u);
+                passOnResume();
                 hideOffline();
                 if (signIn(u)) {
                     signInHelp();
@@ -475,6 +512,22 @@ public class MainActivity extends Activity {
                 }
                 playerView.showController();
                 tellState();
+            });
+        }
+
+        /**
+         * The films begun and not finished, newest first, for the TV's "Continue watching" row (a JSON list of
+         * id, title, position and duration in seconds, watchedAt, poster). Only from Stream's own page.
+         */
+        @JavascriptInterface
+        public void watchNext(String json) {
+            main.post(() -> {
+                if (!onStream() || json == null || json.length() > 64 * 1024) {
+                    Log.i(TAG, "watch next refused");
+                    return;
+                }
+                watchNext.update(json, stream, CookieManager.getInstance().getCookie(stream + "/"),
+                        web.getSettings().getUserAgentString());
             });
         }
 
