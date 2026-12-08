@@ -33,6 +33,9 @@ class LibraryTest {
     @Autowired
     VideoRepository videos;
 
+    @Autowired
+    Storyboard storyboard;
+
     private Path dropped(String name, int ageSeconds) throws Exception {
         Path p = library.videosDir().resolve(name);
         Files.write(p, new byte[] {1, 2, 3, 4});
@@ -194,5 +197,63 @@ class LibraryTest {
         assertThat(jpeg[1]).isEqualTo((byte) 0xD8);
         // The film's length read from the file wins over what a player says later.
         assertThat(library.left(v, 1, 99.0).getDuration()).isCloseTo(4.0, within(0.5));
+    }
+
+    @Test
+    void aSheetsLayoutFollowsTheFilmsLength() {
+        assertThat(Storyboard.count(4)).isEqualTo(2);
+        assertThat(Storyboard.every(4)).isEqualTo(2.0);
+        assertThat(Storyboard.count(30)).isEqualTo(15);
+        assertThat(Storyboard.count(7200)).isEqualTo(100);
+        assertThat(Storyboard.every(7200)).isEqualTo(72.0);
+        assertThat(Storyboard.count(0.5)).isEqualTo(1);
+    }
+
+    /** The preview above the phone's time bar: a sheet of small pictures, made once on first ask, gone with the film. */
+    @Test
+    void aRealVideoGetsASheetOfSmallPicturesWhenAskedAndLosesItWhenItGoes() throws Exception {
+        Path made = Files.createTempFile("library-test", ".mp4");
+        boolean ok;
+        try {
+            Process p = new ProcessBuilder("ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i",
+                    "testsrc=duration=30:size=640x360:rate=10", "-c:v", "mpeg4", "-g", "10", made.toString())
+                    .redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+            ok = p.waitFor(60, TimeUnit.SECONDS) && p.exitValue() == 0 && Files.size(made) > 0;
+        } catch (java.io.IOException e) {
+            ok = false;
+        }
+        assumeTrue(ok, "ffmpeg is not installed here");
+
+        Video v = library.take(made, "Sheet test.mp4");
+        library.settle();
+        v = videos.findById(v.getId()).orElseThrow();
+        assertThat(storyboard.ready(v)).isEmpty();
+
+        Storyboard.State first = storyboard.get(v);
+        assertThat(first.board()).isNull();
+        assertThat(first.coming()).isTrue();
+        long until = System.currentTimeMillis() + 60_000;
+        while (storyboard.busy() && System.currentTimeMillis() < until) Thread.sleep(50);
+
+        Storyboard.State done = storyboard.get(v);
+        assertThat(done.board()).isNotNull();
+        assertThat(done.board().count()).isEqualTo(15);
+        assertThat(done.board().every()).isEqualTo(2.0);
+        java.awt.image.BufferedImage sheet = javax.imageio.ImageIO.read(done.board().file().toFile());
+        assertThat(sheet.getWidth()).isEqualTo(Storyboard.COLUMNS * Storyboard.WIDTH);
+        assertThat(sheet.getHeight()).isEqualTo(2 * Storyboard.HEIGHT);
+        // The 15th picture is there, not left black: its middle is not dark.
+        int rgb = sheet.getRGB(4 * Storyboard.WIDTH + Storyboard.WIDTH / 2, Storyboard.HEIGHT + Storyboard.HEIGHT / 2);
+        int light = ((rgb >> 16) & 0xff) + ((rgb >> 8) & 0xff) + (rgb & 0xff);
+        assertThat(light).isGreaterThan(60);
+        // No leftovers from making it.
+        try (var left = Files.list(library.storyboardsDir())) {
+            assertThat(left.filter(p -> p.getFileName().toString().startsWith(".making"))).isEmpty();
+        }
+
+        library.delete(v);
+        videos.deletedAt(v.getId(), Instant.now().minus(Library.UNDO).minusSeconds(1));
+        library.scan();
+        assertThat(Files.exists(library.storyboard(v))).isFalse();
     }
 }

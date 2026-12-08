@@ -122,6 +122,25 @@ public class Prober {
         return false;
     }
 
+    /**
+     * Writes a small picture of the film near {@code at} seconds, fitted inside {@code width} x {@code height}.
+     * Only whole pictures the file keeps are decoded (the first at or after {@code at}), so each takes a moment
+     * even in a long 4K film. True when the picture is there afterwards.
+     */
+    public boolean still(Path file, double at, int width, int height, Path out) {
+        String done = run(30, ffmpeg, "-v", "error", "-threads", "1", "-skip_frame", "nokey",
+                "-ss", String.format(Locale.ROOT, "%.2f", at), "-i", file.toString(), "-an", "-sn", "-frames:v", "1",
+                "-vf", "scale=" + width + ":" + height + ":force_original_aspect_ratio=decrease", "-q:v", "4", "-y",
+                out.toString());
+        try {
+            if (done != null && Files.isRegularFile(out) && Files.size(out) > 0) return true;
+            Files.deleteIfExists(out);
+        } catch (IOException e) {
+            log.warn("could not check the still {}", out.getFileName());
+        }
+        return false;
+    }
+
     /** Runs a tool to its end; its output, or {@code null} when it is missing, fails or takes too long. */
     private String run(int seconds, String... command) {
         List<String> cmd = new ArrayList<>();

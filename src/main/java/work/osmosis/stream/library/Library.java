@@ -77,7 +77,7 @@ public class Library {
 
     @PostConstruct
     void folders() throws IOException {
-        for (Path p : List.of(videosDir(), postersDir(), partsDir(), appDir())) Files.createDirectories(p);
+        for (Path p : List.of(videosDir(), postersDir(), partsDir(), appDir(), storyboardsDir())) Files.createDirectories(p);
     }
 
     @PreDestroy
@@ -91,6 +91,15 @@ public class Library {
 
     public Path postersDir() {
         return root.resolve("posters");
+    }
+
+    public Path storyboardsDir() {
+        return root.resolve("storyboards");
+    }
+
+    /** Where a video's sheet of small pictures is kept, whether or not it is made yet. */
+    public Path storyboard(Video v) {
+        return storyboardsDir().resolve(v.getId() + ".jpg");
     }
 
     public Path partsDir() {
@@ -260,6 +269,11 @@ public class Library {
     }
 
     private void forget(Video v) {
+        try {
+            Files.deleteIfExists(storyboard(v));
+        } catch (IOException e) {
+            log.warn("could not remove the storyboard of \"{}\"", v.getFile());
+        }
         if (v.getPoster() != null) {
             try {
                 Files.deleteIfExists(postersDir().resolve(v.getPoster()));

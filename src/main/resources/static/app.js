@@ -819,6 +819,31 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     if (sheet && sheet.remote && sheet.time) { sheet.time(at, p.duration); }
   }
 
+  // ── The small pictures above the remote's time bar ──
+  // The server makes a film's sheet of pictures the first time it is asked (202 until then), so the sheet
+  // is asked for as soon as a film shows on the remote, long before anyone drags.
+  var boards = {}, boardAsks = {};
+  function boardOf(id) { return id != null ? boards[id] || null : null; }
+  function askBoard(id, then) {
+    if (id == null || boards[id] || boardAsks[id]) { return; }
+    boardAsks[id] = true;
+    var tries = 0;
+    function done() { boardAsks[id] = false; }
+    function ask() {
+      fetch('/api/videos/' + encodeURIComponent(id) + '/storyboard', { credentials: 'same-origin' }).then(function (r) {
+        if (r.status === 202 && ++tries < 60) { setTimeout(ask, Math.min(8000, 1500 + tries * 500)); return; }
+        var every = +r.headers.get('X-Every'), count = +r.headers.get('X-Count'), columns = +r.headers.get('X-Columns');
+        if (!r.ok || !(every > 0 && count > 0 && columns > 0)) { done(); return; }
+        return r.blob().then(function (b) {
+          boards[id] = { url: URL.createObjectURL(b), every: every, count: count, columns: columns };
+          done();
+          if (then) { then(); }
+        });
+      }).catch(done);
+    }
+    ask();
+  }
+
   // The TV sheet: the remote while the TV app is open; otherwise how to open or install it.
   function openTv() {
     openSheet('TV', null, function (body, me) {
@@ -862,7 +887,17 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       head.appendChild(rname);
       head.appendChild(stop);
       now.appendChild(head);
-      now.appendChild(seek);
+      // While the bar is dragged, a small picture of the film at that moment rides above the thumb.
+      var bar = el('div', 'rbar');
+      var peek = el('div', 'rpeek');
+      peek.setAttribute('aria-hidden', 'true');
+      var peekPic = el('div', 'rpeek-pic');
+      var peekAt = el('span', 'rpeek-at');
+      peek.appendChild(peekPic);
+      peek.appendChild(peekAt);
+      bar.appendChild(peek);
+      bar.appendChild(seek);
+      now.appendChild(bar);
       now.appendChild(times);
       now.appendChild(keys);
       var idle = el('div', 'rnone');
@@ -922,17 +957,43 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       body.appendChild(off);
 
       var dragging = false, shownId = null;
+      function showPeek() {
+        var max = +seek.max || 0, at = +seek.value;
+        if (!dragging || !(max > 0)) { peek.classList.remove('on'); return; }
+        var b = boardOf(shownId);
+        peek.classList.toggle('has-pic', !!b);
+        if (b) {
+          var i = Math.max(0, Math.min(b.count - 1, Math.floor(at / b.every)));
+          var w = peekPic.clientWidth || 160, h = peekPic.clientHeight || 90;
+          peekPic.style.backgroundImage = 'url("' + b.url + '")';
+          peekPic.style.backgroundSize = (b.columns * w) + 'px ' + (Math.ceil(b.count / b.columns) * h) + 'px';
+          peekPic.style.backgroundPosition = (-(i % b.columns) * w) + 'px ' + (-Math.floor(i / b.columns) * h) + 'px';
+        }
+        peekAt.textContent = clock(at);
+        // The thumb's centre, kept inside the bar so the picture never hangs over the sheet's edge.
+        var width = seek.clientWidth, thumb = 22;
+        var x = thumb / 2 + (at / max) * (width - thumb);
+        var half = (peek.offsetWidth || 0) / 2;
+        peek.style.left = (Math.max(half, Math.min(width - half, x)) - half) + 'px';
+        peek.classList.add('on');
+      }
+      function endDrag() { dragging = false; showPeek(); }
       seek.addEventListener('pointerdown', function () { dragging = true; });
-      seek.addEventListener('input', function () { dragging = true; tAt.textContent = clock(+seek.value); });
+      seek.addEventListener('input', function () {
+        dragging = true;
+        tAt.textContent = clock(+seek.value);
+        seek.style.setProperty('--p', (+seek.max > 0 ? Math.min(100, +seek.value / +seek.max * 100) : 0).toFixed(2) + '%');
+        showPeek();
+      });
       seek.addEventListener('change', function () {
-        dragging = false;
+        endDrag();
         var p = tvPlaying();
         if (p) { tvSend({ action: 'seek', to: +seek.value }, { id: p.id, position: +seek.value, seek: true }); }
       });
-      seek.addEventListener('blur', function () { dragging = false; });
+      seek.addEventListener('blur', endDrag);
       // A tap that moves nothing sends no change (and iOS never focuses the bar): letting go ends the drag too.
-      seek.addEventListener('pointerup', function () { dragging = false; });
-      seek.addEventListener('pointercancel', function () { dragging = false; });
+      seek.addEventListener('pointerup', endDrag);
+      seek.addEventListener('pointercancel', endDrag);
       me.time = function (at, duration) {
         if (duration > 0) { seek.max = String(Math.round(duration)); }
         if (!dragging) { seek.value = String(Math.round(at)); tAt.textContent = clock(at); }
@@ -951,6 +1012,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
           rpic.replaceChildren();
           if (v.poster) { var img = el('img'); img.alt = ''; img.src = v.poster; rpic.appendChild(img); }
           rname.textContent = v.title;
+          askBoard(v.id, function () { if (me.remote && shownId === v.id) { showPeek(); } });
         }
         if (!v) { shownId = null; }
         if (p) {

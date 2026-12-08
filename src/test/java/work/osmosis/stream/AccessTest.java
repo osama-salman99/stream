@@ -153,6 +153,7 @@ class AccessTest {
                 api(get("/api/csrf"), guest("notes-guest")),
                 api(get("/api/videos/" + v.getId() + "/file"), guest("notes-guest")),
                 api(get("/api/videos/" + v.getId() + "/poster"), guest("notes-guest")),
+                api(get("/api/videos/" + v.getId() + "/storyboard"), guest("notes-guest")),
                 api(get("/osmosis/me"), guest("notes-guest")),
                 change(put("/api/videos/" + v.getId() + "/position"), guest("notes-guest"), "{\"position\":40}"),
                 change(delete("/api/videos/" + v.getId()), guest("notes-guest"), "")}) {
@@ -248,6 +249,7 @@ class AccessTest {
         }
         for (String path : new String[] {"/", "/index.html", "/api/library", "/api/csrf",
                 "/api/videos/" + v.getId() + "/file", "/api/videos/" + v.getId() + "/poster",
+                "/api/videos/" + v.getId() + "/storyboard",
                 "/fonts/manrope-v23-latin.woff2", "/osmosis/me", "/nothing-here"}) {
             mvc.perform(get(path))
                     .andExpect(status().is3xxRedirection())

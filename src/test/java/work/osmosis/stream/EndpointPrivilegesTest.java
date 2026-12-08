@@ -83,6 +83,7 @@ class EndpointPrivilegesTest {
                 Map.entry("GET /api/library", "stream:view"),
                 Map.entry("GET /api/videos/{id}/file", "stream:view"),
                 Map.entry("GET /api/videos/{id}/poster", "stream:view"),
+                Map.entry("GET /api/videos/{id}/storyboard", "stream:view"),
                 Map.entry("GET /api/csrf", "stream:*"),
                 // Where a video was left: part of watching, so the TV's account may, without being able to change anything else.
                 Map.entry("PUT /api/videos/{id}/position", "stream:watch"),

@@ -4,6 +4,7 @@ import eu.osmosis.auth.core.Privileges;
 import eu.osmosis.auth.core.RequiresPrivilege;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -26,6 +27,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import work.osmosis.stream.TvApp;
 import work.osmosis.stream.library.Library;
+import work.osmosis.stream.library.Storyboard;
 import work.osmosis.stream.library.Video;
 
 /**
@@ -38,10 +40,12 @@ public class ApiController {
 
     private final Library library;
     private final TvApp tvApp;
+    private final Storyboard storyboard;
 
-    public ApiController(Library library, TvApp tvApp) {
+    public ApiController(Library library, TvApp tvApp, Storyboard storyboard) {
         this.library = library;
         this.tvApp = tvApp;
+        this.storyboard = storyboard;
     }
 
     /** Everything the page shows, in one answer. */
@@ -110,6 +114,29 @@ public class ApiController {
                 .contentType(MediaType.IMAGE_JPEG)
                 .cacheControl(CacheControl.maxAge(Duration.ofDays(365)).cachePrivate().immutable())
                 .body(new FileSystemResource(file));
+    }
+
+    /**
+     * Small pictures through the film on one sheet, for the preview above the phone's time bar. While the
+     * sheet is being made the answer is 202 with nothing in it (ask again shortly); a film that has no
+     * pictures to give answers 404. The sheet's layout comes in headers: seconds apart, how many, columns.
+     */
+    @RequiresPrivilege("stream:view")
+    @GetMapping("/api/videos/{id}/storyboard")
+    public ResponseEntity<Resource> storyboard(@PathVariable long id) {
+        Storyboard.State s = storyboard.get(video(id));
+        if (s.board() == null) {
+            if (!s.coming()) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+            return ResponseEntity.status(HttpStatus.ACCEPTED).cacheControl(CacheControl.noStore()).build();
+        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_JPEG)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(30)).cachePrivate())
+                .header("X-Every", String.format(Locale.ROOT, "%.3f", s.board().every()))
+                .header("X-Count", String.valueOf(s.board().count()))
+                .header("X-Columns", String.valueOf(Storyboard.COLUMNS))
+                .header("X-Tile", Storyboard.WIDTH + "x" + Storyboard.HEIGHT)
+                .body(new FileSystemResource(s.board().file()));
     }
 
     /** Where the video was left, sent by whatever is playing it. */
