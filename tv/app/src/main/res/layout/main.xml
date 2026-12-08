@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Three layers: the page (Stream itself), the TV's own player over it, and the "can't reach Stream" screen. -->
+<!-- Three layers: the page (Stream itself), the TV's own player over it (its controls: player_controls.xml), and the
+     "can't reach Stream" screen. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:id="@+id/root"
@@ -23,26 +24,12 @@
             android:id="@+id/player"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
+            app:controller_layout_id="@layout/player_controls"
+            app:pause_icon="@drawable/exo_icon_pause"
+            app:play_icon="@drawable/exo_icon_play"
             app:show_buffering="when_playing"
             app:show_subtitle_button="true"
             app:show_timeout="4000" />
-
-        <TextView
-            android:id="@+id/title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_gravity="top"
-            android:background="@drawable/scrim_top"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-medium"
-            android:maxLines="1"
-            android:paddingStart="48dp"
-            android:paddingTop="30dp"
-            android:paddingEnd="48dp"
-            android:paddingBottom="44dp"
-            android:textColor="@color/text"
-            android:textSize="22sp"
-            android:visibility="gone" />
 
         <LinearLayout
             android:id="@+id/trouble"

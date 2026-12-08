@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageInstaller;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -29,6 +30,7 @@ import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.TextView;
 
 import androidx.annotation.OptIn;
@@ -38,11 +40,15 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.MediaMetadata;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
 import androidx.media3.common.util.UnstableApi;
+import androidx.media3.common.util.Util;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.DefaultTimeBar;
 import androidx.media3.ui.PlayerView;
+import androidx.media3.ui.TimeBar;
 
 import org.json.JSONObject;
 
@@ -51,6 +57,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Formatter;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -91,12 +98,27 @@ public class MainActivity extends Activity {
     private TextView title;
     private View trouble;
     private TextView troubleWhy;
+    private DefaultTimeBar timeBar;
+    private View preview;
+    private ImageView previewPicture;
+    private TextView previewTime;
+    private View subtitles;
+    private View playPause;
 
     private ExoPlayer player;
     private String playingId;
-    /** True while the remote's arrows move through the player's buttons; false while they jump through the film. */
+    /** True while the remote's arrows move through the player's buttons; false while they choose a place in the film. */
     private boolean browsing;
     private long lastJump;
+    /** A place on the time bar is being chosen (the arrows move it; it is gone to a second after the last press). */
+    private boolean scrubbing;
+    /** The controls are on screen, or on their way in or out. */
+    private boolean controlsShown;
+    /** Which small picture the preview holds: -1 none (the time alone), -2 not set up yet. */
+    private int previewShown = -2;
+    private Storyboard storyboard;
+    private final StringBuilder timeText = new StringBuilder();
+    private final Formatter timeFormat = new Formatter(timeText, Locale.getDefault());
 
     /** Where Stream is. Always the real site; only a test build can be pointed at a test copy of it. */
     private String stream = STREAM;
@@ -126,6 +148,7 @@ public class MainActivity extends Activity {
         troubleWhy = findViewById(R.id.trouble_why);
 
         watchNext = new WatchNext(this);
+        storyboard = new Storyboard(main);
         setUpPage();
         setUpPlayerView();
         retry.setOnClickListener(v -> tryAgain());
@@ -574,10 +597,58 @@ public class MainActivity extends Activity {
         playerView.setShowSubtitleButton(true);
         playerView.setFocusable(true);
         playerView.setFocusableInTouchMode(true);
+        // The controls are Stream's own (layout/player_controls.xml), found here once the player has drawn them.
+        timeBar = playerView.findViewById(androidx.media3.ui.R.id.exo_progress);
+        subtitles = playerView.findViewById(androidx.media3.ui.R.id.exo_subtitle);
+        playPause = playerView.findViewById(androidx.media3.ui.R.id.exo_play_pause);
+        // Where the remote is, in the log (the emulator check reads it: the screen reader's view of it is not reliable).
+        View.OnFocusChangeListener lit = (v, has) -> {
+            if (has) {
+                Log.i(TAG, "remote on " + (v == playPause ? "play/pause" : v == timeBar ? "the time bar" : "a button"));
+            }
+        };
+        playPause.setOnFocusChangeListener(lit);
+        timeBar.setOnFocusChangeListener(lit);
+        preview = playerView.findViewById(R.id.preview);
+        previewPicture = playerView.findViewById(R.id.preview_picture);
+        previewTime = playerView.findViewById(R.id.preview_time);
+        preview.setClipToOutline(true);
+        timeBar.addListener(new TimeBar.OnScrubListener() {
+            @Override
+            public void onScrubStart(TimeBar bar, long position) {
+                scrubbing = true;
+                showPreview(position);
+            }
+
+            @Override
+            public void onScrubMove(TimeBar bar, long position) {
+                showPreview(position);
+            }
+
+            @Override
+            public void onScrubStop(TimeBar bar, long position, boolean canceled) {
+                // The player's own controls have gone there already (or not, when cancelled).
+                scrubbing = false;
+                hidePreview();
+                main.post(MainActivity.this::restFocus);
+                if (player == null) {
+                    return;
+                }
+                if (canceled) {
+                    Log.i(TAG, "place not taken, still at " + player.getCurrentPosition() / 1000 + " s");
+                } else {
+                    Log.i(TAG, "jumped to " + player.getCurrentPosition() / 1000 + " s");
+                }
+            }
+        });
         playerView.setControllerVisibilityListener((PlayerView.ControllerVisibilityListener) visibility -> {
             boolean shown = visibility == View.VISIBLE;
-            title.setVisibility(shown && title.length() > 0 ? View.VISIBLE : View.GONE);
+            controlsShown = shown;
+            if (shown) {
+                main.post(this::restFocus);
+            }
             if (!shown) {
+                hidePreview();
                 browsing = false;
                 // The lit button just went away: keep the remote on the player, never on the page behind it.
                 if (stage.getVisibility() == View.VISIBLE) {
@@ -597,6 +668,8 @@ public class MainActivity extends Activity {
         Log.i(TAG, "play " + id + " from " + Math.round(startSeconds) + " s");
         playingId = id;
         browsing = false;
+        scrubbing = false;
+        hidePreview();
 
         // The film is fetched as the signed-in page would fetch it: same cookie, same name.
         DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
@@ -624,7 +697,17 @@ public class MainActivity extends Activity {
             public void onIsPlayingChanged(boolean playing) {
                 Log.i(TAG, playing ? "playing" : "not playing");
                 stayAwake(playing);
+                // Play/Pause changes its symbol (and is briefly unusable while the film fills): keep the remote on it.
+                main.post(MainActivity.this::restFocus);
                 tellState();
+            }
+
+            @Override
+            public void onTracksChanged(Tracks tracks) {
+                // The subtitles button only for a film that has subtitles.
+                if (subtitles != null) {
+                    subtitles.setVisibility(tracks.containsType(C.TRACK_TYPE_TEXT) ? View.VISIBLE : View.GONE);
+                }
             }
 
             @Override
@@ -658,6 +741,12 @@ public class MainActivity extends Activity {
         player.prepare();
 
         title.setText(name);
+        title.setVisibility(name.isEmpty() ? View.GONE : View.VISIBLE);
+        if (subtitles != null) {
+            subtitles.setVisibility(View.GONE);
+        }
+        // The small pictures for the time bar are asked for now, so they are there by the time a place is chosen.
+        storyboard.load(stream, id, CookieManager.getInstance().getCookie(stream + "/"), web.getSettings().getUserAgentString());
         trouble.setVisibility(View.GONE);
         stage.setVisibility(View.VISIBLE);
         web.setFocusable(false);
@@ -689,10 +778,12 @@ public class MainActivity extends Activity {
             player = null;
         }
         stayAwake(false);
+        storyboard.stop();
+        scrubbing = false;
+        hidePreview();
         playerView.setPlayer(null);
         stage.setVisibility(View.GONE);
         trouble.setVisibility(View.GONE);
-        title.setVisibility(View.GONE);
         browsing = false;
         web.setFocusable(true);
         web.setFocusableInTouchMode(true);
@@ -733,6 +824,103 @@ public class MainActivity extends Activity {
         }
     };
 
+    /**
+     * Left and right (and the remote's rewind and fast-forward keys) choose a place on the time bar: each press moves
+     * it 10 seconds back or 30 on, a held key faster, and a picture of the film there rides above the bar. The film
+     * goes there a second after the last press, or at once on OK; Back leaves it where it was.
+     */
+    private void scrub(boolean forward, KeyEvent e) {
+        long now = e.getEventTime();
+        if (e.getRepeatCount() > 0 && now - lastJump < 125) {
+            return;
+        }
+        lastJump = now;
+        long length = player.getDuration();
+        if (timeBar == null || length == C.TIME_UNSET || length <= 0) {
+            // The film's length is not known yet: a plain jump.
+            jump(forward, e);
+            return;
+        }
+        playerView.showController();
+        restFocus();
+        if (!scrubbing) {
+            timeBar.setPosition(Math.max(0, player.getCurrentPosition()));
+        }
+        long step = forward ? 30_000 : 10_000;
+        if (e.getRepeatCount() > 0) {
+            // Held down, it crosses a long film in about fifteen seconds.
+            step = Math.max(step, length / 120);
+        }
+        timeBar.setKeyTimeIncrement(step);
+        timeBar.onKeyDown(forward ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT, e);
+    }
+
+    /** Goes to the place being chosen now, without waiting for the second to pass. */
+    private void takePlace(KeyEvent e) {
+        timeBar.onKeyDown(KeyEvent.KEYCODE_DPAD_CENTER, e);
+    }
+
+    /** Leaves the film where it is (Back while choosing a place). */
+    private void dropPlace() {
+        timeBar.setEnabled(false);
+        timeBar.setEnabled(true);
+    }
+
+    /** The picture of the film at the place being chosen, above that place on the bar, with its time on it. */
+    private void showPreview(long ms) {
+        if (preview == null || player == null) {
+            return;
+        }
+        previewTime.setText(Util.getStringForTime(timeText, timeFormat, ms));
+        Storyboard.Sheet sheet = storyboard.sheet();
+        int index = sheet == null ? -1 : sheet.index(ms);
+        if (index != previewShown) {
+            previewShown = index;
+            if (sheet == null) {
+                // No picture (yet): the time alone, as a small chip above the bar.
+                previewPicture.setImageDrawable(null);
+                previewPicture.setVisibility(View.GONE);
+                preview.setBackground(null);
+                preview.setForeground(null);
+            } else {
+                Bitmap picture = sheet.picture(index);
+                previewPicture.setImageBitmap(picture);
+                previewPicture.setVisibility(View.VISIBLE);
+                preview.setBackgroundResource(R.drawable.preview_back);
+                preview.setForeground(getDrawable(R.drawable.preview_ring));
+            }
+        }
+        Log.i(TAG, "preview " + playingId + " at " + ms / 1000 + " s" + (sheet == null ? ", time only" : ""));
+
+        // Centred over the place on the bar, kept inside the screen's safe edges.
+        preview.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+        int width = preview.getMeasuredWidth();
+        View lane = (View) preview.getParent();
+        int[] laneAt = new int[2];
+        int[] barAt = new int[2];
+        lane.getLocationInWindow(laneAt);
+        timeBar.getLocationInWindow(barAt);
+        // The bar is drawn inside the view's padding and half the largest knob in from each end (as DefaultTimeBar does).
+        int inset = (Math.round(24 * getResources().getDisplayMetrics().density) + 1) / 2;
+        int from = barAt[0] - laneAt[0] + timeBar.getPaddingLeft() + inset;
+        int span = timeBar.getWidth() - timeBar.getPaddingLeft() - timeBar.getPaddingRight() - 2 * inset;
+        long length = Math.max(1, player.getDuration());
+        float x = from + span * Math.min(1f, Math.max(0f, ms / (float) length)) - width / 2f;
+        preview.setTranslationX(Math.max(0, Math.min(lane.getWidth() - width, x)));
+        // It appears at once with the first press (a fade-in lagged behind the press on a slow TV); it fades out.
+        preview.animate().cancel();
+        preview.setAlpha(1f);
+        preview.setVisibility(View.VISIBLE);
+    }
+
+    private void hidePreview() {
+        previewShown = -2;
+        if (preview != null && preview.getVisibility() == View.VISIBLE) {
+            preview.animate().cancel();
+            preview.animate().alpha(0f).setDuration(180).withEndAction(() -> preview.setVisibility(View.INVISIBLE)).start();
+        }
+    }
+
     private void jump(boolean forward, KeyEvent e) {
         // A held arrow keeps jumping, four times a second at most, so the film is not asked for on every repeat.
         long now = e.getEventTime();
@@ -749,6 +937,17 @@ public class MainActivity extends Activity {
         playerView.showController();
     }
 
+    /**
+     * While the arrows choose places in the film (not moving through the buttons), the lit button is Play/Pause, as
+     * that is what OK does. The controls fading out and back could leave the time bar lit instead.
+     */
+    private void restFocus() {
+        if (!browsing && stage.getVisibility() == View.VISIBLE && playPause != null && playerView.isControllerFullyVisible()
+                && playPause.isShown() && !playPause.isFocused()) {
+            playPause.requestFocus();
+        }
+    }
+
     private void playOrPause() {
         if (player.getPlaybackState() == Player.STATE_IDLE) {
             player.prepare();
@@ -759,6 +958,7 @@ public class MainActivity extends Activity {
             player.play();
         }
         playerView.showController();
+        restFocus();
     }
 
     // ── The remote ──
@@ -809,12 +1009,12 @@ public class MainActivity extends Activity {
                 return true;
             case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
                 if (down) {
-                    jump(true, e);
+                    scrub(true, e);
                 }
                 return true;
             case KeyEvent.KEYCODE_MEDIA_REWIND:
                 if (down) {
-                    jump(false, e);
+                    scrub(false, e);
                 }
                 return true;
             case KeyEvent.KEYCODE_DPAD_UP:
@@ -826,14 +1026,22 @@ public class MainActivity extends Activity {
                 break;
             case KeyEvent.KEYCODE_DPAD_LEFT:
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                if (!browsing) {
+                // Also with the remote on the time bar itself: the same steps either way.
+                if (!browsing || timeBar.isFocused()) {
                     if (down) {
-                        jump(key == KeyEvent.KEYCODE_DPAD_RIGHT, e);
+                        scrub(key == KeyEvent.KEYCODE_DPAD_RIGHT, e);
                     }
                     return true;
                 }
                 break;
             default:
+                if (ok && scrubbing) {
+                    // OK while a place is being chosen goes there at once.
+                    if (first) {
+                        takePlace(e);
+                    }
+                    return true;
+                }
                 if (ok && !browsing) {
                     if (first) {
                         playOrPause();
@@ -847,8 +1055,14 @@ public class MainActivity extends Activity {
     @Override
     public void onBackPressed() {
         if (stage.getVisibility() == View.VISIBLE) {
+            if (scrubbing && player != null) {
+                // Back while choosing a place: the film stays where it is.
+                dropPlace();
+                return;
+            }
             // First Back puts the player's buttons away, the next one closes the film.
-            if (trouble.getVisibility() != View.VISIBLE && player != null && playerView.isControllerFullyVisible() && browsing) {
+            // Still fading in counts as shown: on a slow TV the fade takes a while, and Back then closed the film.
+            if (trouble.getVisibility() != View.VISIBLE && player != null && controlsShown && browsing) {
                 playerView.hideController();
             } else {
                 close(false);

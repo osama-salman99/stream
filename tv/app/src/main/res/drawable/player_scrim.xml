@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Behind the player's controls: a shade at the top for the film's name and a deeper one at the bottom for the time
+     bar and buttons, so both read over a bright picture while the middle of the film stays as it is. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:gravity="top|fill_horizontal" android:height="170dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="270" android:startColor="#C7000000" android:endColor="#00000000" />
+        </shape>
+    </item>
+    <item android:gravity="bottom|fill_horizontal" android:height="330dp">
+        <shape android:shape="rectangle">
+            <gradient android:angle="90" android:startColor="#F2000000" android:centerColor="#A6000000" android:endColor="#00000000" />
+        </shape>
+    </item>
+</layer-list>

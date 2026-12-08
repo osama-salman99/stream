@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A player button's symbol: dark on the lit button, pale otherwise. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="@color/on_brand" android:state_focused="true" />
+    <item android:color="@color/text" />
+</selector>

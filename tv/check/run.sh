@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The TV app, tried on an Android TV 12 emulator the way its owner will use it: with the remote's keys only.
 # It installs a test build, opens the real sign-in page (signed out), then works against a test copy of Stream
-# (server.sh): moving through the library, playing, jumping, pausing, leaving and resuming a film, a film that ends,
+# (server.sh): moving through the library, playing, jumping, pausing, leaving and resuming a film, choosing a place
+# on the time bar with its picture of the film there, a film that ends,
 # an MKV file, updating itself to a newer build, losing the connection, and the screen staying awake through a
 # film. Every step leaves a screenshot and a PASS or FAIL line in tv-check-out/; the run fails when any line says FAIL.
 #
@@ -114,6 +115,7 @@ seen ": playing[[:space:]]*$" 30 || note "still filling after the jump back" "ye
 mark; key KEYCODE_DPAD_CENTER 2
 seen "not playing" 5; yes "OK pauses" $?
 shot 06-paused
+same "paused, the lit button is Play/Pause" "$(grep -o 'remote on .*' "$OUT/app.log" | tail -1 | tr -d '\r')" "remote on play/pause"
 mark; key KEYCODE_DPAD_CENTER 2
 seen ": playing[[:space:]]*$" 10; yes "OK plays again" $?
 key KEYCODE_DPAD_UP 1.5
@@ -140,6 +142,46 @@ mark; key KEYCODE_MEDIA_PLAY_PAUSE 2
 seen "not playing" 5; yes "the remote's Play/Pause key pauses" $?
 mark; key KEYCODE_MEDIA_STOP 2
 seen "player closed" 5; yes "the remote's Stop key closes the film" $?
+sleep 2
+
+say "Choosing a place on the time bar"
+# Left and right choose a place on the bar: a picture of the film there rides above it with the time, and the film
+# goes there a second after the last press (at once on OK; Back leaves it where it was). The pictures are one sheet
+# per film that the test copy makes the first time the film is opened (above), and the app fetches when it opens.
+focus_named "Harbour at dusk" > /dev/null
+mark; key KEYCODE_DPAD_CENTER
+seen "play [0-9]+ from" 10
+board="$(since 'play [0-9]+ from' | grep -o 'play [0-9]*' | grep -o '[0-9]*$')"
+seen ": playing[[:space:]]*$" 60; yes "a film plays" $?
+for _ in $(seq 1 150); do grep -Eq "storyboard $board: (ready|none|not fetched|still)" "$OUT/app.log" && break; sleep 1; done
+holds "the film's small pictures arrive" "$(grep -E "storyboard $board:" "$OUT/app.log" | tail -1)" "storyboard $board: ready, [0-9]+ pictures"
+# The film opens where it was last left, which differs from run to run: it is put 20 seconds in first (from the
+# phone), so the presses below stay well inside its three minutes.
+phone_send '{"action":"seek","to":20}' > /dev/null
+sleep 6
+# Two presses on and a picture of the screen straight after, all on the TV, inside the second before the film moves.
+mark
+adb shell "input keyevent KEYCODE_DPAD_RIGHT KEYCODE_DPAD_RIGHT; screencap -p /sdcard/preview.png"
+adb pull /sdcard/preview.png "$OUT/21-preview.png" > /dev/null
+seen "preview [0-9]+ at [0-9]+ s[[:space:]]*$" 3; yes "moving along the bar shows a picture of the film there" $?
+shown="$(since 'preview [0-9]+ at' | grep -o 'preview [0-9]* at [0-9]* s')"
+holds "it is that film's picture" "$shown" "^preview $board at [0-9]+ s$"
+seen "jumped to" 5; yes "a second after the last press the film goes there" $?
+went="$(since 'jumped to' | grep -o 'to [0-9]* s' | grep -o '[0-9]*')"
+at="$(echo "$shown" | grep -o 'at [0-9]*' | grep -o '[0-9]*')"
+same "it goes to the place the picture showed" "$went" "$at"
+seen ": playing[[:space:]]*$" 30 || note "still filling after the jump" "yes"
+sleep 3
+shot 22-after-choosing
+mark; adb shell input keyevent KEYCODE_DPAD_RIGHT KEYCODE_DPAD_CENTER; sleep 2
+seen "jumped to" 1; yes "OK on a chosen place goes there" $?
+same "and does not pause the film" "$(phone_wait playing.playing true 10)" "true"
+seen ": playing[[:space:]]*$" 30 || note "still filling after the jump" "yes"
+mark; adb shell input keyevent KEYCODE_DPAD_LEFT KEYCODE_BACK; sleep 3
+seen "place not taken" 2; yes "Back while choosing leaves the film where it was" $?
+if seen "jumped to|player closed" 1; then echo "FAIL and neither moves nor closes it: $(since 'jumped to|player closed')"; else echo "PASS and neither moves nor closes it"; fi | tee -a "$OUT/results.txt"
+mark; key KEYCODE_MEDIA_STOP 2
+seen "player closed" 5 || key KEYCODE_BACK 2
 sleep 2
 
 say "A film that ends"

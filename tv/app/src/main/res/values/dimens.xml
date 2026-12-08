@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- How far Media3's controller slides the time bar down as the controls fade out (its own 60dp looked like a drop). -->
+    <dimen name="exo_styled_bottom_bar_height">20dp</dimen>
+</resources>
