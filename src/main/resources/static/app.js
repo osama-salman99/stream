@@ -451,6 +451,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   var I_SOUND = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + SPEAKER + '<path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
   var I_MUTED = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + SPEAKER + '<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
   var FINE = window.matchMedia ? matchMedia('(hover: hover) and (pointer: fine)') : { matches: false };
+  // An iPhone or iPad (an iPad says it is a Mac, with a touch screen); the lock screen's controls, where there are any.
+  var IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var MS = 'mediaSession' in navigator ? navigator.mediaSession : null;
 
   function openPlayer(v) {
     if (player) { return; }
@@ -539,16 +542,23 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     var at = started(v) ? v.position : 0;
     var me = player = { v: v, layer: layer, video: video, sent: 0, closed: false, from: document.activeElement };
 
-    function now() { return video.currentTime || 0; }
+    // While the app is left, the film's sound plays on its own (see "Leaving the app" below): the controls, the lock
+    // screen and the saved place then follow that.
+    var ear = null;
+    function media() { return me.handed ? ear : video; }
+    // (Until the sound has arrived there, the place is where the film was left.)
+    function now() { return me.handed && !ear.readyState ? me.handAt : media().currentTime || 0; }
+    me.pos = now;
     function send(last) {
-      if (!video.duration && !now()) { return; }
+      if (!length() && !now()) { return; }
       me.sent = Date.now();
-      saveLeft(v.id, now(), video.duration, last);
+      saveLeft(v.id, now(), length(), last);
     }
     function length() { var d = video.duration; return d > 0 && isFinite(d) ? d : v.duration || 0; }
     function toggle() {
-      if (video.paused || video.ended) { var p = video.play(); if (p && p.catch) { p.catch(function () {}); } }
-      else { video.pause(); }
+      var m = media();
+      if (m.paused || m.ended) { var p = m.play(); if (p && p.catch) { p.catch(function () {}); } }
+      else { me.askedPause = performance.now(); m.pause(); }
     }
     function skip(by) {
       var d = length(), to = Math.max(0, (me.want != null ? me.want : now()) + by);
@@ -558,8 +568,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     // The place asked for is kept until the film is there: two quick presses add up even while it still loads.
     function goTo(to) {
       me.want = to;
-      try { video.currentTime = to; } catch (e) {}
+      try { media().currentTime = to; } catch (e) {}
       drawTime(to);
+      tellState();
     }
 
     // ── What the controls show ──
@@ -677,11 +688,14 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     ['play', 'playing', 'waiting', 'canplay', 'canplaythrough', 'loadeddata', 'seeking', 'stalled'].forEach(function (n) { video.addEventListener(n, drawPlay); });
     video.addEventListener('play', showCtl);
     video.addEventListener('pause', function () {
+      // Not asked for by a tap or a key: iOS paused it (the app is being left, a call came in).
+      if (performance.now() - (me.askedPause || -1e9) > 400) { me.sysPaused = performance.now(); }
       drawPlay();
       showCtl();
       if (!me.closed && !video.ended) { send(false); }
     });
     video.addEventListener('volumechange', drawSound);
+    ['play', 'pause', 'seeked', 'durationchange', 'ratechange'].forEach(function (n) { video.addEventListener(n, function () { if (!me.handed) { tellState(); } }); });
     if (cast && airplay) {
       video.addEventListener('webkitplaybacktargetavailabilitychanged', function (e) { cast.hidden = e.availability !== 'available'; });
     } else if (cast) {
@@ -730,7 +744,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       if (me.closed) { return; }
       me.closed = true;
       player = null;
-      var pos = ended ? (video.duration || now()) : now(), dur = video.duration;
+      var pos = ended ? (length() || now()) : now(), dur = length();
       if (!me.failed && (pos > 0 || ended)) {
         saveLeft(v.id, pos, dur, true);
         noteLeft(v.id, pos, dur, ended);
@@ -740,6 +754,8 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       // What shows closes first; the film is let go of after the fade, so a slow release never holds the player
       // on screen.
       try { video.pause(); } catch (e) {}
+      if (ear) { try { ear.pause(); ear.removeAttribute('src'); ear.load(); } catch (e) {} }
+      forgetSession();
       try { if (inPip()) { if (webkitPip) { video.webkitSetPresentationMode('inline'); } else { document.exitPictureInPicture().catch(function () {}); } } } catch (e) {}
       if (full) {
         if (fullNow()) { toggleFull(); }
@@ -782,6 +798,82 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     }
     document.addEventListener('keydown', keys, true);
 
+    // ── The lock screen, Control Centre and the Dynamic Island ──
+    // They show the film (its name and poster) and their buttons drive it: play, pause, the jumps and the time bar.
+    function tellState() {
+      if (!MS || TV || me.closed) { return; }
+      try { MS.playbackState = media().paused ? 'paused' : 'playing'; } catch (e) {}
+      var d = length(), m = media();
+      if (!(d > 0) || !MS.setPositionState) { return; }
+      try { MS.setPositionState({ duration: d, playbackRate: m.playbackRate || 1, position: Math.min(d, Math.max(0, m.currentTime || 0)) }); } catch (e) {}
+    }
+    var ACTIONS = ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'];
+    function forgetSession() {
+      if (!MS || TV) { return; }
+      try { MS.metadata = null; } catch (e) {}
+      try { MS.playbackState = 'none'; } catch (e) {}
+      ACTIONS.forEach(function (n) { try { MS.setActionHandler(n, null); } catch (e) {} });
+      try { if (MS.setPositionState) { MS.setPositionState(); } } catch (e) {}
+    }
+    if (MS && !TV) {
+      try {
+        MS.metadata = new MediaMetadata({ title: v.title, artist: 'Stream',
+          artwork: v.poster ? [{ src: new URL(v.poster, location.href).href, type: 'image/jpeg' }] : [] });
+      } catch (e) {}
+      var handlers = {
+        play: function () { var m = media(); if (m.paused || m.ended) { var q = m.play(); if (q && q.catch) { q.catch(function () {}); } } },
+        pause: function () { var m = media(); if (!m.paused) { me.askedPause = performance.now(); m.pause(); } },
+        // The lock screen draws its own jump buttons (15 seconds on an iPhone) and says how far: that is how far it goes.
+        seekbackward: function (d) { skip(-(d && d.seekOffset > 0 ? d.seekOffset : 10)); },
+        seekforward: function (d) { skip(d && d.seekOffset > 0 ? d.seekOffset : 30); },
+        seekto: function (d) { if (d && d.seekTime >= 0) { goTo(Math.min(d.seekTime, Math.max(0, length() - 1))); } }
+      };
+      ACTIONS.forEach(function (n) { try { MS.setActionHandler(n, handlers[n]); } catch (e) {} });
+    }
+
+    // ── Leaving the app with the film playing (iPhone and iPad) ──
+    // iOS stops a film, picture and sound, the moment its app is left or the screen locks, and nothing on a page can
+    // change that for a video. Sound alone may go on: so on the way out the sound moves to a hidden audio player of
+    // the same file, at the same moment, and on the way back the film carries on from where the sound got to. Where
+    // the film plays on by itself (Picture in Picture, AirPlay) nothing moves.
+    if (IOS && !TV) {
+      ear = document.createElement('audio');
+      ear.preload = 'none';
+      ear.src = fileOf(v);
+      // Loaded inside the tap that opened the player (nothing is fetched yet), so iOS lets it start later without one.
+      try { ear.load(); } catch (e) {}
+      ear.addEventListener('timeupdate', function () { if (me.handed && !ear.paused && Date.now() - me.sent > 10000) { send(false); } });
+      ear.addEventListener('pause', function () { if (me.handed && !ear.ended) { send(false); } });
+      ['play', 'pause', 'seeked', 'durationchange', 'ratechange'].forEach(function (n) { ear.addEventListener(n, function () { if (me.handed) { tellState(); } }); });
+      ear.addEventListener('ended', function () { if (me.handed) { shut(true); } });
+    }
+    me.leave = function () {
+      if (!ear || me.closed || me.failed || me.handed || inPip() || video.webkitCurrentPlaybackTargetIsWireless) { return; }
+      // Playing now, or paused by iOS a moment ago (not by a tap).
+      var playing = (!video.paused && !video.ended) || (me.sysPaused && performance.now() - me.sysPaused < 2000);
+      if (!playing) { return; }
+      var t = video.currentTime || 0;
+      me.handAt = t;
+      me.handed = true;
+      if (ear.readyState) { try { ear.currentTime = t; } catch (e) {} }
+      else { ear.src = fileOf(v) + '#t=' + t.toFixed(2); }
+      var q = ear.play();
+      var lost = function () { me.handed = false; tellState(); };
+      if (q && q.then) { q.then(function () { if (me.handed) { me.askedPause = performance.now(); video.pause(); } }, lost); }
+    };
+    me.back = function () {
+      if (!me.handed) { return; }
+      var t = now(), going = !ear.paused && !ear.ended;
+      me.handed = false;
+      me.askedPause = performance.now();
+      try { ear.pause(); } catch (e) {}
+      goTo(t);
+      if (going) { var q = video.play(); if (q && q.catch) { q.catch(drawPlay); } }
+      else { video.pause(); }
+      drawPlay();
+      showCtl();
+    };
+
     root.appendChild(layer);
     video.src = fileOf(v) + (at ? '#t=' + Math.floor(at) : '');
     requestAnimationFrame(function () { layer.classList.add('on'); });
@@ -794,14 +886,16 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   // Leaving the page (another app, the lock button, closing the tab): where the film stands is sent on the way out.
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'hidden') {
-      if (player && !player.failed && player.video.currentTime > 0) { saveLeft(player.v.id, player.video.currentTime, player.video.duration, true); }
+      if (player) { player.leave(); }
+      if (player && !player.failed && player.pos() > 0) { saveLeft(player.v.id, player.pos(), player.video.duration, true); }
     } else {
+      if (player) { player.back(); }
       if (!player && !sheet && !$('q').matches(':focus')) { load(); }
       tvAsk();
     }
   });
   addEventListener('pagehide', function () {
-    if (player && !player.failed && player.video.currentTime > 0) { saveLeft(player.v.id, player.video.currentTime, player.video.duration, true); }
+    if (player && !player.failed && player.pos() > 0) { saveLeft(player.v.id, player.pos(), player.video.duration, true); }
   });
   addEventListener('pageshow', function (e) { if (e.persisted) { load(); } });
 
