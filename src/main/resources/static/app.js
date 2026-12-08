@@ -388,28 +388,100 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     render();
   }
 
+  // The player's own controls: over the film, hidden while it plays, back on a tap. The keys and the time bar are the
+  // remote's (back 10, play, forward 30; a picture of the film above the thumb while the bar is dragged).
+  var I_PIP = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><rect x="2.8" y="4.8" width="18.4" height="14.4" rx="2.6" fill="none" stroke="currentColor" stroke-width="1.9"/><rect x="11.6" y="11.2" width="7" height="5.4" rx="1.2" fill="currentColor"/></svg>';
+  var I_AIRPLAY = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7.5 17H5.6A2.6 2.6 0 0 1 3 14.4V6.6A2.6 2.6 0 0 1 5.6 4h12.8A2.6 2.6 0 0 1 21 6.6v7.8a2.6 2.6 0 0 1-2.6 2.6h-1.9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><path d="M12 14l4.6 6H7.4z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>';
+  var I_CAST = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 9.5V6.6A2.6 2.6 0 0 1 5.6 4h12.8A2.6 2.6 0 0 1 21 6.6v10.8a2.6 2.6 0 0 1-2.6 2.6H14M3 13.5a6.5 6.5 0 0 1 6.5 6.5M3 17.2A2.8 2.8 0 0 1 5.8 20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/><circle cx="3.4" cy="19.6" r="1.1" fill="currentColor"/></svg>';
+  var I_FULL = svg('M4 9V5.6A1.6 1.6 0 0 1 5.6 4H9M15 4h3.4A1.6 1.6 0 0 1 20 5.6V9M20 15v3.4a1.6 1.6 0 0 1-1.6 1.6H15M9 20H5.6A1.6 1.6 0 0 1 4 18.4V15', 24, 2);
+  var I_SMALL = svg('M9 4v3.4A1.6 1.6 0 0 1 7.4 9H4M20 9h-3.4A1.6 1.6 0 0 1 15 7.4V4M15 20v-3.4a1.6 1.6 0 0 1 1.6-1.6H20M4 15h3.4A1.6 1.6 0 0 1 9 16.6V20', 24, 2);
+  var SPEAKER = '<path d="M4 9.3h3.2L11.6 5.6v12.8L7.2 14.7H4z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>';
+  var I_SOUND = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + SPEAKER + '<path d="M15 9.2a4 4 0 0 1 0 5.6M17.8 6.6a7.6 7.6 0 0 1 0 10.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+  var I_MUTED = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">' + SPEAKER + '<path d="M15.5 9.5l5 5M20.5 9.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+  var FINE = window.matchMedia ? matchMedia('(hover: hover) and (pointer: fine)') : { matches: false };
+
   function openPlayer(v) {
     if (player) { return; }
-    var layer = el('div', 'player');
+    var layer = el('div', 'player ctl');
     layer.setAttribute('role', 'dialog');
     layer.setAttribute('aria-modal', 'true');
     layer.setAttribute('aria-label', v.title);
-    var bar = el('div', 'pbar');
-    var close = el('button', 'close');
-    close.type = 'button';
-    close.setAttribute('aria-label', 'Close the player');
-    close.innerHTML = svg('M6 9l6 6 6-6', 24, 2.2);
-    bar.appendChild(close);
-    bar.appendChild(el('span', 'ptitle', v.title));
     var stage = el('div', 'stage');
     var video = el('video');
-    video.controls = !TV;
     video.playsInline = true;
     video.setAttribute('playsinline', '');
     video.preload = 'metadata';
     if (v.poster) { video.poster = v.poster; }
     stage.appendChild(video);
-    layer.appendChild(bar);
+    // Darkens the film a little under the controls; a clear layer over the film takes the taps (on an iPhone a
+    // finger on the video itself goes to the video).
+    var veil = el('div', 'pveil');
+    var tap = el('div', 'ptap');
+    var jump = el('div', 'pjump');
+    jump.setAttribute('aria-hidden', 'true');
+    var mid = el('div', 'pmid');
+    var foot = el('div', 'pfoot');
+    function key(cls, label, html, go, into) {
+      var k = el('button', cls);
+      k.type = 'button';
+      k.setAttribute('aria-label', label);
+      k.innerHTML = html;
+      k.addEventListener('click', function (e) { e.stopPropagation(); go(); showCtl(); });
+      into.appendChild(k);
+      return k;
+    }
+    key('pkey', 'Back 10 seconds', skipIcon(true, 10), function () { skip(-10); }, mid);
+    var pp = key('pkey big', 'Pause', I_PAUSE, toggle, mid);
+    key('pkey', 'Forward 30 seconds', skipIcon(false, 30), function () { skip(30); }, mid);
+    var seek = timeBar();
+    var bar = seekBar(seek);
+    var times = el('div', 'rtimes');
+    var tAt = el('span'), tLeft = el('span');
+    times.appendChild(tAt);
+    times.appendChild(tLeft);
+    var row = el('div', 'prow');
+    key('pbtn close', 'Close the player', svg('M6 9l6 6 6-6', 24, 2.2), function () { shut(false); }, row);
+    row.appendChild(el('span', 'ptitle', v.title));
+    // Sound on and off where there is a mouse; a phone has its own buttons for that.
+    var mute = FINE.matches && !TV ? key('pbtn', 'Sound off', I_SOUND, function () { video.muted = !video.muted; }, row) : null;
+    // Picture in Picture, AirPlay (or Chrome's Cast) and full screen, where this browser offers them.
+    // On an iPhone or iPad WebKit's own call is asked: it says no in a home-screen app, where Picture in Picture
+    // does not work (the standard call claims it does and then fails), and it is the one that works in the browser.
+    var webkitPip = typeof video.webkitSupportsPresentationMode === 'function' && typeof video.webkitSetPresentationMode === 'function';
+    var canPip = !TV && (webkitPip ? video.webkitSupportsPresentationMode('picture-in-picture')
+      : !!document.pictureInPictureEnabled && typeof video.requestPictureInPicture === 'function');
+    function inPip() { return document.pictureInPictureElement === video || video.webkitPresentationMode === 'picture-in-picture'; }
+    var pip = canPip ? key('pbtn', 'Picture in Picture', I_PIP, function () {
+      try {
+        if (webkitPip) { video.webkitSetPresentationMode(inPip() ? 'inline' : 'picture-in-picture'); }
+        else if (inPip()) { document.exitPictureInPicture().catch(function () {}); }
+        else { video.requestPictureInPicture().catch(function () {}); }
+      } catch (e) {}
+    }, row) : null;
+    var airplay = !TV && !!window.WebKitPlaybackTargetAvailabilityEvent;
+    var cast = !TV && (airplay || (video.remote && typeof video.remote.watchAvailability === 'function'))
+      ? key('pbtn', airplay ? 'AirPlay' : 'Cast', airplay ? I_AIRPLAY : I_CAST, function () {
+        try { if (airplay) { video.webkitShowPlaybackTargetPicker(); } else { video.remote.prompt().catch(function () {}); } } catch (e) {}
+      }, row) : null;
+    if (cast) { cast.hidden = true; }
+    var canFull = !TV && !!(document.fullscreenEnabled || document.webkitFullscreenEnabled) && !!(layer.requestFullscreen || layer.webkitRequestFullscreen);
+    function fullNow() { return (document.fullscreenElement || document.webkitFullscreenElement) === layer; }
+    function toggleFull() {
+      if (!canFull) { return; }
+      try {
+        if (fullNow()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+        else { var p = (layer.requestFullscreen || layer.webkitRequestFullscreen).call(layer); if (p && p.catch) { p.catch(function () {}); } }
+      } catch (e) {}
+    }
+    var full = canFull ? key('pbtn', 'Full screen', I_FULL, toggleFull, row) : null;
+    foot.appendChild(bar.box);
+    foot.appendChild(times);
+    foot.appendChild(row);
+    stage.appendChild(veil);
+    stage.appendChild(tap);
+    stage.appendChild(jump);
+    stage.appendChild(mid);
+    stage.appendChild(foot);
     layer.appendChild(stage);
 
     var at = started(v) ? v.position : 0;
@@ -421,12 +493,148 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       me.sent = Date.now();
       saveLeft(v.id, now(), video.duration, last);
     }
+    function length() { var d = video.duration; return d > 0 && isFinite(d) ? d : v.duration || 0; }
+    function toggle() {
+      if (video.paused || video.ended) { var p = video.play(); if (p && p.catch) { p.catch(function () {}); } }
+      else { video.pause(); }
+    }
+    function skip(by) {
+      var d = length(), to = Math.max(0, (me.want != null ? me.want : now()) + by);
+      if (d > 0) { to = Math.min(to, Math.max(0, d - 1)); }
+      goTo(to);
+    }
+    // The place asked for is kept until the film is there: two quick presses add up even while it still loads.
+    function goTo(to) {
+      me.want = to;
+      try { video.currentTime = to; } catch (e) {}
+      drawTime(to);
+    }
+
+    // ── What the controls show ──
+    var dragging = false;
+    function drawTime(t) {
+      var d = length();
+      if (d > 0) { seek.max = String(Math.max(1, Math.round(d))); }
+      if (!dragging) { seek.value = String(Math.round(t)); }
+      var shown = dragging ? +seek.value : t;
+      tAt.textContent = clock(shown);
+      tLeft.textContent = d > 0 ? '-' + clock(Math.max(0, d - shown)) : '';
+      seek.style.setProperty('--p', (d > 0 ? Math.min(100, shown / d * 100) : 0).toFixed(2) + '%');
+      seek.setAttribute('aria-valuetext', clock(shown) + (d > 0 ? ' of ' + clock(d) : ''));
+    }
+    // How far ahead the film has arrived, a lighter part of the bar.
+    function drawLoaded() {
+      var b = video.buffered, t = now(), end = 0, d = length();
+      try { for (var i = 0; i < b.length; i++) { if (b.start(i) <= t + 1 && b.end(i) >= t) { end = b.end(i); } } } catch (e) {}
+      seek.style.setProperty('--b', (d > 0 ? Math.min(100, end / d * 100) : 0).toFixed(2) + '%');
+    }
+    function drawPlay() {
+      var playing = !video.paused && !video.ended;
+      pp.innerHTML = playing ? I_PAUSE : I_PLAY;
+      pp.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+      // A ring turns round the key while the film is on its way.
+      pp.classList.toggle('wait', playing && video.readyState < 3 && !me.cant);
+    }
+    function drawSound() {
+      if (!mute) { return; }
+      mute.innerHTML = video.muted ? I_MUTED : I_SOUND;
+      mute.setAttribute('aria-label', video.muted ? 'Sound on' : 'Sound off');
+    }
+    drawTime(at);
+    drawPlay();
+
+    // ── Showing and hiding them ──
+    // They stay while the film is paused, loading, dragged or can't play; otherwise they go 3 s after the last touch.
+    var hideTimer = 0;
+    function showCtl() {
+      layer.classList.add('ctl');
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(function () { hideCtl(false); }, 3000);
+    }
+    function hideCtl(asked) {
+      clearTimeout(hideTimer);
+      if (me.cant || dragging || (!asked && (video.paused || pp.classList.contains('wait')))) { return; }
+      layer.classList.remove('ctl');
+    }
+    // A tap on the film shows or hides them (a click with a mouse plays and pauses, as on a computer); a double
+    // tap at either side jumps back 10 or on 30 seconds, as in the phone apps.
+    var kind = 'mouse', lastTap = 0, tapSide = 0, before = true;
+    tap.addEventListener('pointerdown', function (e) { kind = e.pointerType || 'mouse'; });
+    tap.addEventListener('click', function (e) {
+      if (kind === 'mouse') { toggle(); showCtl(); return; }
+      var t = performance.now(), w = tap.clientWidth || 1, x = e.offsetX;
+      var side = x < w * 0.36 ? -1 : x > w * 0.64 ? 1 : 0;
+      if (side && side === tapSide && t - lastTap < 330) {
+        lastTap = t;
+        skip(side < 0 ? -10 : 30);
+        hop(side);
+        layer.classList.toggle('ctl', before);
+        if (before) { showCtl(); }
+        return;
+      }
+      lastTap = t;
+      tapSide = side;
+      before = layer.classList.contains('ctl');
+      if (before) { hideCtl(true); } else { showCtl(); }
+    });
+    tap.addEventListener('dblclick', function () { if (kind === 'mouse') { toggleFull(); } });
+    function hop(side) {
+      jump.className = 'pjump ' + (side < 0 ? 'l' : 'r');
+      jump.innerHTML = skipIcon(side < 0, side < 0 ? 10 : 30);
+      void jump.offsetWidth;
+      jump.classList.add('go');
+    }
+    layer.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') { showCtl(); } });
+    if (full) {
+      me.onFull = function () {
+        var on = fullNow();
+        full.innerHTML = on ? I_SMALL : I_FULL;
+        full.setAttribute('aria-label', on ? 'Leave full screen' : 'Full screen');
+      };
+      document.addEventListener('fullscreenchange', me.onFull);
+      document.addEventListener('webkitfullscreenchange', me.onFull);
+    }
+
+    // ── The time bar ──
+    function peek() { peekAt(bar, dragging, v.id); }
+    function endDrag() { if (!dragging) { return; } dragging = false; peek(); showCtl(); }
+    seek.addEventListener('pointerdown', function () { dragging = true; showCtl(); });
+    seek.addEventListener('input', function () { dragging = true; drawTime(now()); peek(); showCtl(); });
+    seek.addEventListener('change', function () { var to = +seek.value; dragging = false; peek(); goTo(to); showCtl(); });
+    seek.addEventListener('blur', endDrag);
+    // A tap that moves nothing sends no change (and iOS never focuses the bar): letting go ends the drag too.
+    seek.addEventListener('pointerup', endDrag);
+    seek.addEventListener('pointercancel', endDrag);
+    // The pictures for the preview are asked for now, long before anyone drags.
+    if (!TV) { askBoard(v.id, function () { if (player === me) { peek(); } }); }
+
     video.addEventListener('loadedmetadata', function () {
       // The address already asks for the place it was left (#t=); a browser that ignores that is moved there.
       if (at && Math.abs(now() - at) > 2) { try { video.currentTime = at; } catch (e) {} }
+      drawTime(me.want != null ? me.want : now());
     });
-    video.addEventListener('timeupdate', function () { if (!video.paused && Date.now() - me.sent > 10000) { send(false); } });
-    video.addEventListener('pause', function () { if (!me.closed && !video.ended) { send(false); } });
+    video.addEventListener('timeupdate', function () {
+      if (me.want != null && !video.seeking && Math.abs(now() - me.want) < 1.5) { me.want = null; }
+      if (me.want == null) { drawTime(now()); }
+      drawLoaded();
+      if (!video.paused && Date.now() - me.sent > 10000) { send(false); }
+    });
+    video.addEventListener('seeked', function () { me.want = null; drawTime(now()); drawLoaded(); drawPlay(); });
+    video.addEventListener('progress', drawLoaded);
+    video.addEventListener('durationchange', function () { drawTime(me.want != null ? me.want : now()); });
+    ['play', 'playing', 'waiting', 'canplay', 'canplaythrough', 'loadeddata', 'seeking', 'stalled'].forEach(function (n) { video.addEventListener(n, drawPlay); });
+    video.addEventListener('play', showCtl);
+    video.addEventListener('pause', function () {
+      drawPlay();
+      showCtl();
+      if (!me.closed && !video.ended) { send(false); }
+    });
+    video.addEventListener('volumechange', drawSound);
+    if (cast && airplay) {
+      video.addEventListener('webkitplaybacktargetavailabilitychanged', function (e) { cast.hidden = e.availability !== 'available'; });
+    } else if (cast) {
+      try { video.remote.watchAvailability(function (yes) { cast.hidden = !yes; }).catch(function () {}); } catch (e) {}
+    }
     // Watched to the end: it is marked watched and the library comes back, since there is nothing left to see here.
     video.addEventListener('ended', function () { shut(true); });
     // "Can't play here": shown when the browser says so, and also when it says nothing. An iPhone given an MKV or a
@@ -450,9 +658,12 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       } else {
         box.appendChild(el('span', null, navigator.onLine === false ? '' : 'This file plays in the TV app.'));
       }
-      stage.appendChild(box);
+      stage.insertBefore(box, mid);
       me.cant = box;
       me.failed = true;
+      layer.classList.add('cantplay');
+      drawPlay();
+      showCtl();
     }
     video.addEventListener('error', function () { if (video.error) { cant(); } });
     var known = '';
@@ -460,7 +671,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     me.wait = setTimeout(function () { if (!video.readyState && !video.error) { cant(); } }, known ? 15000 : 5000);
     video.addEventListener('loadedmetadata', function () {
       clearTimeout(me.wait);
-      if (me.cant && !video.error) { me.cant.remove(); me.cant = null; me.failed = false; }
+      if (me.cant && !video.error) { me.cant.remove(); me.cant = null; me.failed = false; layer.classList.remove('cantplay'); drawPlay(); }
     });
 
     function shut(ended) {
@@ -473,9 +684,17 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         noteLeft(v.id, pos, dur, ended);
       }
       clearTimeout(me.wait);
+      clearTimeout(hideTimer);
       // What shows closes first; the film is let go of after the fade, so a slow release never holds the player
       // on screen.
       try { video.pause(); } catch (e) {}
+      try { if (inPip()) { if (webkitPip) { video.webkitSetPresentationMode('inline'); } else { document.exitPictureInPicture().catch(function () {}); } } } catch (e) {}
+      if (full) {
+        if (fullNow()) { toggleFull(); }
+        document.removeEventListener('fullscreenchange', me.onFull);
+        document.removeEventListener('webkitfullscreenchange', me.onFull);
+      }
+      try { if (cast && !airplay) { video.remote.cancelWatchAvailability().catch(function () {}); } } catch (e) {}
       document.removeEventListener('keydown', keys, true);
       layer.classList.remove('on');
       setTimeout(function () {
@@ -488,18 +707,26 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       setTimeout(load, 900);
     }
     me.shut = shut;
-    close.addEventListener('click', function () { shut(false); });
-    // Escape closes. On the TV (without its own player) the remote drives it: OK plays and pauses, left and right skip.
+    // Keys: Escape closes; space (or K) plays and pauses, the arrows (or J and L) jump back 10 and on 30 seconds,
+    // F is full screen, M the sound. On the TV (without its own player) the remote drives it: OK plays and pauses.
     function keys(e) {
       if (e.key === 'Escape' || (TV && (e.key === 'Backspace' || e.key === 'BrowserBack' || e.key === 'GoBack'))) { e.preventDefault(); e.stopPropagation(); shut(false); return; }
-      if (!TV) { return; }
-      var k = e.key;
-      if (k === 'Enter' || k === ' ' || e.keyCode === 23 || k === 'MediaPlayPause') { video.paused ? video.play().catch(function () {}) : video.pause(); }
-      else if (k === 'ArrowLeft' || k === 'MediaRewind') { video.currentTime = Math.max(0, now() - 10); }
-      else if (k === 'ArrowRight' || k === 'MediaFastForward') { video.currentTime = Math.min(video.duration || 1e9, now() + 30); }
-      else { return; }
+      if (e.metaKey || e.ctrlKey || e.altKey) { return; }
+      var k = e.key, t = e.target, onButton = t && t.tagName === 'BUTTON' && layer.contains(t);
+      var playKey = k === ' ' || k === 'k' || k === 'K' || k === 'MediaPlayPause' || (TV && (k === 'Enter' || e.keyCode === 23));
+      if (playKey) {
+        // Space on a focused button presses that button, as everywhere else.
+        if (onButton && k === ' ' && layer.classList.contains('ctl')) { return; }
+        toggle();
+      }
+      else if (k === 'ArrowLeft' || k === 'j' || k === 'J' || k === 'MediaRewind') { skip(-10); }
+      else if (k === 'ArrowRight' || k === 'l' || k === 'L' || k === 'MediaFastForward') { skip(30); }
+      else if ((k === 'f' || k === 'F') && full) { toggleFull(); }
+      else if ((k === 'm' || k === 'M') && !TV) { video.muted = !video.muted; }
+      else { if (!TV && k !== 'Shift') { showCtl(); } return; }
       e.preventDefault();
       e.stopPropagation();
+      showCtl();
     }
     document.addEventListener('keydown', keys, true);
 
@@ -507,8 +734,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     video.src = fileOf(v) + (at ? '#t=' + Math.floor(at) : '');
     requestAnimationFrame(function () { layer.classList.add('on'); });
     var p = video.play();
-    if (p && p.catch) { p.catch(function () {}); }
-    if (!TV) { try { video.focus({ preventScroll: true }); } catch (e) {} }
+    if (p && p.catch) { p.catch(function () { drawPlay(); }); }
+    drawPlay();
+    showCtl();
+    try { pp.focus({ preventScroll: true }); } catch (e) {}
   }
   // Leaving the page (another app, the lock button, closing the tab): where the film stands is sent on the way out.
   document.addEventListener('visibilitychange', function () {
@@ -843,6 +1072,49 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     }
     ask();
   }
+  // A time bar (the remote's and the player's): drawn by hand, lit as far as the film is.
+  function timeBar() {
+    var seek = el('input', 'rseek');
+    seek.type = 'range';
+    seek.min = '0';
+    seek.step = '1';
+    seek.value = '0';
+    seek.setAttribute('aria-label', 'Where the film is');
+    return seek;
+  }
+  // The bar with its preview: while it is dragged, a small picture of the film at that moment rides above the thumb.
+  function seekBar(seek) {
+    var box = el('div', 'rbar');
+    var peek = el('div', 'rpeek');
+    peek.setAttribute('aria-hidden', 'true');
+    var pic = el('div', 'rpeek-pic');
+    var at = el('span', 'rpeek-at');
+    peek.appendChild(pic);
+    peek.appendChild(at);
+    box.appendChild(peek);
+    box.appendChild(seek);
+    return { box: box, seek: seek, peek: peek, pic: pic, at: at };
+  }
+  function peekAt(bar, dragging, id) {
+    var seek = bar.seek, peek = bar.peek, max = +seek.max || 0, at = +seek.value;
+    if (!dragging || !(max > 0)) { peek.classList.remove('on'); return; }
+    var b = boardOf(id);
+    peek.classList.toggle('has-pic', !!b);
+    if (b) {
+      var i = Math.max(0, Math.min(b.count - 1, Math.floor(at / b.every)));
+      var w = bar.pic.clientWidth || 160, h = bar.pic.clientHeight || 90;
+      bar.pic.style.backgroundImage = 'url("' + b.url + '")';
+      bar.pic.style.backgroundSize = (b.columns * w) + 'px ' + (Math.ceil(b.count / b.columns) * h) + 'px';
+      bar.pic.style.backgroundPosition = (-(i % b.columns) * w) + 'px ' + (-Math.floor(i / b.columns) * h) + 'px';
+    }
+    bar.at.textContent = clock(at);
+    // The thumb's centre, kept inside the bar so the picture never hangs over the edge.
+    var width = seek.clientWidth, thumb = 22;
+    var x = thumb / 2 + (at / max) * (width - thumb);
+    var half = (peek.offsetWidth || 0) / 2;
+    peek.style.left = (Math.max(half, Math.min(width - half, x)) - half) + 'px';
+    peek.classList.add('on');
+  }
 
   // The TV sheet: the remote while the TV app is open; otherwise how to open or install it.
   function openTv() {
@@ -853,11 +1125,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       var now = el('div', 'rnow');
       var rpic = el('div', 'rpic');
       var rname = el('div', 'rname');
-      var seek = el('input', 'rseek');
-      seek.type = 'range';
-      seek.min = '0';
-      seek.step = '1';
-      seek.setAttribute('aria-label', 'Where the film is');
+      var seek = timeBar();
       var times = el('div', 'rtimes');
       var tAt = el('span'), tLeft = el('span');
       times.appendChild(tAt);
@@ -887,17 +1155,8 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       head.appendChild(rname);
       head.appendChild(stop);
       now.appendChild(head);
-      // While the bar is dragged, a small picture of the film at that moment rides above the thumb.
-      var bar = el('div', 'rbar');
-      var peek = el('div', 'rpeek');
-      peek.setAttribute('aria-hidden', 'true');
-      var peekPic = el('div', 'rpeek-pic');
-      var peekAt = el('span', 'rpeek-at');
-      peek.appendChild(peekPic);
-      peek.appendChild(peekAt);
-      bar.appendChild(peek);
-      bar.appendChild(seek);
-      now.appendChild(bar);
+      var bar = seekBar(seek);
+      now.appendChild(bar.box);
       now.appendChild(times);
       now.appendChild(keys);
       var idle = el('div', 'rnone');
@@ -957,26 +1216,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       body.appendChild(off);
 
       var dragging = false, shownId = null;
-      function showPeek() {
-        var max = +seek.max || 0, at = +seek.value;
-        if (!dragging || !(max > 0)) { peek.classList.remove('on'); return; }
-        var b = boardOf(shownId);
-        peek.classList.toggle('has-pic', !!b);
-        if (b) {
-          var i = Math.max(0, Math.min(b.count - 1, Math.floor(at / b.every)));
-          var w = peekPic.clientWidth || 160, h = peekPic.clientHeight || 90;
-          peekPic.style.backgroundImage = 'url("' + b.url + '")';
-          peekPic.style.backgroundSize = (b.columns * w) + 'px ' + (Math.ceil(b.count / b.columns) * h) + 'px';
-          peekPic.style.backgroundPosition = (-(i % b.columns) * w) + 'px ' + (-Math.floor(i / b.columns) * h) + 'px';
-        }
-        peekAt.textContent = clock(at);
-        // The thumb's centre, kept inside the bar so the picture never hangs over the sheet's edge.
-        var width = seek.clientWidth, thumb = 22;
-        var x = thumb / 2 + (at / max) * (width - thumb);
-        var half = (peek.offsetWidth || 0) / 2;
-        peek.style.left = (Math.max(half, Math.min(width - half, x)) - half) + 'px';
-        peek.classList.add('on');
-      }
+      function showPeek() { peekAt(bar, dragging, shownId); }
       function endDrag() { dragging = false; showPeek(); }
       seek.addEventListener('pointerdown', function () { dragging = true; });
       seek.addEventListener('input', function () {

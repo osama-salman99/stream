@@ -408,7 +408,7 @@ h2::before {
 /* The time bar: drawn by hand (thin, lit as far as the film is), with a full-height touch area. */
 .rseek { -webkit-appearance: none; appearance: none; width: min(100%, 520px); height: 44px; margin: 0; background: none; cursor: pointer; touch-action: none; --p: 0%; }
 .rseek::-webkit-slider-runnable-track { height: 6px; border-radius: 3px;
-    background: linear-gradient(to right, var(--brand) var(--p), rgba(var(--lift), .16) var(--p)); }
+    background: linear-gradient(to right, var(--brand) var(--p), rgba(var(--lift), .34) var(--p), rgba(var(--lift), .34) var(--b, 0%), rgba(var(--lift), .16) var(--b, 0%)); }
 .rseek::-moz-range-track { height: 6px; border-radius: 3px; background: rgba(var(--lift), .16); }
 .rseek::-moz-range-progress { height: 6px; border-radius: 3px; background: var(--brand); }
 .rseek::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; border: 0;
@@ -451,32 +451,73 @@ h2::before {
 .rrow.on b { color: var(--brand-ink); }
 .tvsend { margin-bottom: 10px; }
 
-/* ── The player ── over everything, on black, whatever the theme. It hangs on <html>. */
+/* ── The player ── over everything, on black, whatever the theme. It hangs on <html>. The film fills the screen; its
+   own controls float over it (shown on a tap, gone while it plays): the keys in the middle, the time bar and the
+   buttons at the bottom, where the thumb is. */
 .player { position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #000; color: #F2F7F6;
     font: 500 16px/1.4 'Manrope', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent;
+    --lift: 255, 255, 255; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     opacity: 0; transition: opacity 200ms ease; }
 .player.on { opacity: 1; }
-.player .stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
-.player video { width: 100%; height: 100%; max-height: 100%; display: block; background: #000; outline: 0; }
-.player .pbar { flex: none; display: flex; align-items: center; gap: 6px; min-height: 60px;
-    padding: 8px calc(12px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left)); }
-.player .close { width: 48px; height: 48px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .12); color: inherit; cursor: pointer; touch-action: manipulation; }
-.player .close:active { background: rgba(255, 255, 255, .26); }
-.player .close:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.player .ptitle { flex: 1; min-width: 0; padding-left: 8px; font-size: 16px; font-weight: 700; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-/* A phone held upright: the film in the upper part, and the way out under it, where the thumb is. */
-@media (max-width: 719px) and (orientation: portrait) {
-    .player { flex-direction: column-reverse; padding-top: max(env(safe-area-inset-top), var(--safe-top-last, 0px)); }
-    .player .pbar { padding-bottom: calc(18px + env(safe-area-inset-bottom)); padding-left: calc(16px + env(safe-area-inset-left)); }
+.player:not(.ctl) { cursor: none; }
+.player .stage { flex: 1; min-height: 0; position: relative; overflow: clip; }
+.player video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; background: #000; outline: 0; }
+.player .ptap { position: absolute; inset: 0; touch-action: manipulation; }
+/* The controls fade together; hidden, they take no taps and no Tab. */
+.player .pveil, .player .pmid, .player .pfoot { opacity: 0; visibility: hidden; transition: opacity 240ms ease, visibility 0s linear 240ms; }
+.player.ctl .pveil, .player.ctl .pmid, .player.ctl .pfoot { opacity: 1; visibility: visible; transition: opacity 160ms ease, visibility 0s; }
+.player .pveil { position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(to top, rgba(0, 0, 0, .78) 0, rgba(0, 0, 0, .34) 190px, rgba(0, 0, 0, .18) 46%); }
+.player .pmid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: clamp(26px, 7vw, 64px); }
+.player .pkey { width: 58px; height: 58px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(0, 0, 0, .38); color: #fff; cursor: pointer; touch-action: manipulation; position: relative;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .14) inset; transition: transform 160ms cubic-bezier(.2, .8, .3, 1), background-color 150ms ease; }
+.player .pkey svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .45)); }
+.player .pkey.big { width: 78px; height: 78px; background: rgba(255, 255, 255, .16); box-shadow: 0 0 0 1px rgba(255, 255, 255, .26) inset, 0 12px 30px -12px rgba(0, 0, 0, .7); }
+.player .pkey.big svg { width: 34px; height: 34px; }
+.player .pkey:active { transform: scale(.93); background: rgba(255, 255, 255, .24); transition-duration: 80ms; }
+/* The film is on its way: a ring of the app's colour turns round the play key. */
+.player .pkey.big::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--brand);
+    opacity: 0; transition: opacity 200ms ease; }
+.player .pkey.big.wait::after { opacity: 1; animation: pspin 900ms linear infinite; }
+@keyframes pspin { to { transform: rotate(360deg); } }
+.player .pfoot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: stretch;
+    padding: 0 calc(14px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+.player .rbar { width: 100%; }
+.player .rtimes { width: auto; padding: 0 2px; color: rgba(255, 255, 255, .8); font-size: 13px; font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
+.player .rpeek-pic { width: 176px; height: 99px; }
+.player .prow { display: flex; align-items: center; gap: 4px; min-height: 52px; margin-top: 2px; }
+.player .pbtn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff;
+    cursor: pointer; touch-action: manipulation; transition: background-color 150ms ease, transform 160ms ease; }
+.player .pbtn.close { width: 46px; height: 46px; background: rgba(255, 255, 255, .14); }
+.player .pbtn:active { background: rgba(255, 255, 255, .24); transform: scale(.94); transition-duration: 80ms; }
+.player .pkey:focus-visible, .player .pbtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.player .ptitle { flex: 1; min-width: 0; padding: 0 8px 0 10px; font-size: 16px; font-weight: 700; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+/* A double tap at a side: the jump shows there for a moment. */
+.player .pjump { position: absolute; top: 50%; width: 76px; height: 76px; margin-top: -38px; display: grid; place-items: center; border-radius: 50%;
+    background: rgba(0, 0, 0, .42); color: #fff; pointer-events: none; opacity: 0; }
+.player .pjump.l { left: 14%; }
+.player .pjump.r { right: 14%; }
+.player .pjump.go { animation: phop 650ms ease-out; }
+@keyframes pfade { 0%, 100% { opacity: 0; } 20%, 70% { opacity: 1; } }
+@keyframes phop { 0% { opacity: 0; transform: scale(.9); } 20% { opacity: 1; transform: scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
+/* Tablets and computers: a bigger preview (the pictures' own size) and roomier keys. */
+@media (min-width: 720px) and (min-height: 600px) {
+    .player .rpeek-pic { width: 240px; height: 135px; }
+    .player .pkey { width: 64px; height: 64px; }
+    .player .pkey.big { width: 88px; height: 88px; }
+    .player .pfoot { padding-left: calc(28px + env(safe-area-inset-left)); padding-right: calc(28px + env(safe-area-inset-right)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .player .ptitle { font-size: 17px; }
 }
-/* A phone on its side: the film takes the screen; the way out stands beside it, clear of the curved corners. */
+/* A phone on its side: the same, a little tighter, clear of the curved corners. */
 @media (max-height: 520px) and (orientation: landscape) {
-    .player { flex-direction: row; }
-    .player .pbar { flex-direction: column; justify-content: center; min-height: 0; padding: 0 6px 0 max(10px, env(safe-area-inset-left)); }
-    .player .ptitle { display: none; }
+    .player .pfoot { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+    .player .prow { min-height: 46px; margin-top: 0; }
 }
-/* This browser cannot play the file: said in its place, with where it does play. */
+/* This browser cannot play the file: said in its place, with where it does play; only the way out stays. */
 .player .cant { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; padding: 24px; background: #000; }
+.player.cantplay .pmid, .player.cantplay .rbar, .player.cantplay .rtimes, .player.cantplay .ptap, .player.cantplay .pveil { display: none; }
 .player .cant > svg { color: #7FE9DD; margin-bottom: 8px; }
 .player .cant b { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
 .player .cant > span { color: #A9BAB7; font-size: 15px; }
@@ -491,7 +532,9 @@ h2::before {
     .sheet .tb:not(:disabled):hover { opacity: .75; }
     .toast button:hover { opacity: .75; }
     .steps .v:hover { background: rgba(var(--lift), .12); }
-    .player .close:hover { background: rgba(255, 255, 255, .22); }
+    .player .pbtn:hover { background: rgba(255, 255, 255, .16); }
+    .player .pbtn.close:hover { background: rgba(255, 255, 255, .24); }
+    .player .pkey:hover { background: rgba(255, 255, 255, .22); }
     .ontv-open:hover .ontv-line b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: rgba(var(--lift), .35); }
     .rkey:not(.big):hover, .rrow:hover { background: rgba(var(--lift), .1); }
     .rkey.big:hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
@@ -516,8 +559,10 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
 
 @media (prefers-reduced-motion: reduce) {
     .field, i.g::after { animation: none; }
-    .tile, .pic, .btn, .add, .up-bar i, .player, .ontv-bar i, .rkey, .rrow, .hero-img { transition: none; }
-    .rkey:active { transform: none; }
+    .tile, .pic, .btn, .add, .up-bar i, .player, .ontv-bar i, .rkey, .rrow, .hero-img, .player .pkey, .player .pbtn { transition: none; }
+    .rkey:active, .player .pkey:active, .player .pbtn:active { transform: none; }
+    .player .pkey.big.wait::after { animation-duration: 2.4s; }
+    .player .pjump.go { animation-name: pfade; }
     .play:active .pic, .btn:active, .add:active { transform: none; }
 }
 
@@ -591,6 +636,6 @@ html.tv .tvnew { display: flex; align-items: center; gap: 12px; width: 100%; min
 html.tv .tvnew svg { color: var(--brand); flex: none; }
 html.tv .tvnew span { color: var(--soft); font-weight: 600; margin-left: auto; font-variant-numeric: tabular-nums; }
 html.tv .tvnew:focus { transform: scale(1.015); box-shadow: 0 0 0 3px var(--brand), 0 0 34px -4px rgba(63, 217, 203, .6); }
-html.tv .player .pbar { padding: 27px 48px 8px; }
+html.tv .player .pfoot { padding: 0 48px 20px; }
 html.tv .player .close { display: none; }
 html.tv .player .ptitle { font-size: 20px; padding-left: 0; }
