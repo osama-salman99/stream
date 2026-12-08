@@ -11,7 +11,6 @@ import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -47,10 +46,15 @@ public class UploadController {
     static final long MAX_SLICE = 32L * 1024 * 1024;
 
     private final Library library;
-    private final ConcurrentHashMap<String, Object> locks = new ConcurrentHashMap<>();
+    /**
+     * One lock per group of uploads, kept for the app's life: a lock taken out of a map once its piece is
+     * written let a late piece of the same upload in beside one that was still being written.
+     */
+    private final Object[] locks = new Object[64];
 
     public UploadController(Library library) {
         this.library = library;
+        for (int i = 0; i < locks.length; i++) locks[i] = new Object();
     }
 
     @RequiresPrivilege("stream:edit")
@@ -66,12 +70,8 @@ public class UploadController {
         if (Library.contentType(name).isEmpty()) {
             return ResponseEntity.status(415).body(Map.of("error", "That file is not a video."));
         }
-        synchronized (locks.computeIfAbsent(id, k -> new Object())) {
-            try {
-                return receive(id, offset, size, name, request);
-            } finally {
-                locks.remove(id);
-            }
+        synchronized (locks[Math.floorMod(id.hashCode(), locks.length)]) {
+            return receive(id, offset, size, name, request);
         }
     }
 
