@@ -855,12 +855,16 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       stop.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2.5" fill="currentColor"/></svg>';
       stop.appendChild(el('span', null, 'Stop'));
       stop.addEventListener('click', function () { tvSend({ action: 'stop' }, { stop: true }); });
-      now.appendChild(rpic);
-      now.appendChild(rname);
+      // The film in one short row (picture, name, Stop), so the whole remote fits where the sheet opens and the
+      // list below it starts in sight.
+      var head = el('div', 'rhead');
+      head.appendChild(rpic);
+      head.appendChild(rname);
+      head.appendChild(stop);
+      now.appendChild(head);
       now.appendChild(seek);
       now.appendChild(times);
       now.appendChild(keys);
-      now.appendChild(stop);
       var idle = el('div', 'rnone');
       idle.innerHTML = '<svg viewBox="0 0 64 64" width="52" height="52" aria-hidden="true"><rect x="9" y="12" width="46" height="31" rx="7" fill="none" stroke="currentColor" stroke-width="4"/><path d="M23 52h18" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
       idle.appendChild(el('b', null, 'Pick a film'));
