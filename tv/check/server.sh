@@ -54,6 +54,7 @@ SSO_SIGNING_KEY="$key" nohup java -Xmx256m -cp "$JAR" -Dloader.path="$W/h2.jar" 
   --spring.datasource.driver-class-name=org.h2.Driver \
   --stream.data-dir="$W/data" --stream.scan-first-ms=1500 --stream.scan-ms=5000 --stream.keep-free=1GB \
   --spring.web.resources.static-locations="file:$STATIC/" \
+  --osmosis.auth.domain=example.test --osmosis.auth.username=owner \
   --osmosis.auth.lookup-url=http://127.0.0.1:9/api/me > "$W/srv.log" 2>&1 &
 echo $! > "$W/srv.pid"
 

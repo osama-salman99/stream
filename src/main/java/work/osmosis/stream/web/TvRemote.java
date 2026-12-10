@@ -70,6 +70,10 @@ public class TvRemote {
     private record Playing(String tv, long id, double position, double duration, boolean playing, long at) {
     }
 
+    /** The account the TV signs in as, shown on the phone's "set up the TV" steps (stream.tv-account). */
+    @org.springframework.beans.factory.annotation.Value("${stream.tv-account:tv}")
+    String account = "tv";
+
     @Autowired
     public TvRemote(Library library) {
         this(library, Clock.systemUTC());
@@ -159,6 +163,7 @@ public class TvRemote {
         Map<String, Object> out = new LinkedHashMap<>();
         Tv tv = newest();
         out.put("online", tv != null);
+        out.put("account", account);
         out.put("version", tv == null ? null : tv.version());
         Playing p = playing;
         if (tv == null || p == null || !tvs.containsKey(p.tv())) {

@@ -70,10 +70,10 @@ shot 00-tv-home
 
 say "Signed out, on the real site: the sign-in page"
 mark; start
-seen "page: auth.example.test" 90; yes "signed out, the app lands on the sign-in page" $?
+seen "page: auth.$STREAM_SITE" 90; yes "signed out, the app lands on the sign-in page" $?
 sleep 5
 shot 01-sign-in
-same "the TV's account name is filled in" "$(js "document.getElementById('u').value")" "tv"
+same "the TV's account name is filled in" "$(js "document.getElementById('u').value")" "${TV_ACCOUNT:-tv}"
 same "the password field is ready for typing" "$(js "document.activeElement.id")" "p"
 same "the sign-in page is dark, like the app" "$(js "matchMedia('(prefers-color-scheme: dark)').matches")" "true"
 note "keyboard on screen" "$(adb shell dumpsys input_method | grep -o 'mInputShown=[a-z]*' | head -1)"

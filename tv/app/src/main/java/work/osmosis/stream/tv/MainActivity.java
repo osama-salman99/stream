@@ -63,7 +63,7 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Stream on a TV. The app is a window onto stream.example.test: the page draws the library and is moved through
+ * Stream on a TV. The app is a window onto Stream (stream.<site>, set when it is built): the page draws the library and is moved through
  * with the remote; this app adds the three things a page cannot do well on a TV:
  *
  * <ul>
@@ -79,10 +79,10 @@ import java.util.Map;
 public class MainActivity extends Activity {
 
     private static final String TAG = "StreamTV";
-    private static final String STREAM = "https://stream.example.test";
-    private static final String SIGN_IN_HOST = "auth.example.test";
+    private static final String STREAM = BuildConfig.STREAM_URL;
+    private static final String SIGN_IN_HOST = BuildConfig.SIGN_IN_HOST;
     /** The account this TV signs in as; it can only watch. Its name is filled in, the password is typed once. */
-    private static final String ACCOUNT = "tv";
+    private static final String ACCOUNT = BuildConfig.ACCOUNT;
     private static final String INSTALL_RESULT = "work.osmosis.stream.tv.INSTALL_RESULT";
     private static final long LARGEST_INSTALLER = 200L * 1024 * 1024;
     private static final long RETRY_EVERY_MS = 6_000;

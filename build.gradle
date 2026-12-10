@@ -23,7 +23,7 @@ repositories {
 ext['postgresql.version'] = '42.7.15'
 
 dependencies {
-    // The fleet's single-sign-on wall: default-DENY, so every page is behind auth.example.test.
+    // The single-sign-on wall: default-deny, so every page is behind the site's sign-in.
     implementation project(':auth-core')
     // The shared /version endpoint, which reads the osmosis-version resource written below.
     implementation project(':version-core')
@@ -32,7 +32,7 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
     implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
 
-    // The VPS's PostgreSQL, so two copies can share the lists while a deploy hands over between them.
+    // PostgreSQL, so two copies can share the lists while a deploy hands over between them.
     runtimeOnly 'org.postgresql:postgresql'
     // Tests run on an in-memory database instead.
     testRuntimeOnly 'com.h2database:h2'
@@ -51,7 +51,7 @@ tasks.named('test') {
 }
 
 // Bake the build version into the page's badge and into the /version resource (from
-// -PosmosisVersion=v<run> in CI; 'dev' for local builds), same convention as the rest of the fleet.
+// -PosmosisVersion=v<run> in CI; 'dev' for local builds).
 processResources {
     def osmosisVersion = (project.findProperty('osmosisVersion') ?: 'dev').toString()
     inputs.property('osmosisVersion', osmosisVersion)

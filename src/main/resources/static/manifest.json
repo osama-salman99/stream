@@ -2,7 +2,7 @@
   "name": "Stream",
   "short_name": "Stream",
   "id": "stream",
-  "description": "Your videos from the VPS, on any screen.",
+  "description": "Your videos from your server, on any screen.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

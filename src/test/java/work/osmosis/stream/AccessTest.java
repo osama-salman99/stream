@@ -39,7 +39,7 @@ import work.osmosis.stream.library.Video;
  * Who gets in: the owner everywhere; a guest of another app nowhere (the "no access" page, never the
  * login); the TV's own account (it holds stream:view and stream:watch) watches and has its place
  * remembered but adds, renames and deletes nothing; and the icons and the TV app's installer stay
- * public. Each test uses its own guest name, because the wall remembers osmosis-auth's answer for 15 seconds.
+ * public. Each test uses its own guest name, because the wall remembers the sign-in service's answer for 15 seconds.
  */
 @SpringBootTest(properties = {
         "SSO_SIGNING_KEY=" + AccessTest.KEY,
@@ -183,7 +183,7 @@ class AccessTest {
         mvc.perform(api(get("/osmosis/me"), guest("living-room-tv")))
                 .andExpect(status().isOk())
                 .andExpect(content().json(
-                        "{\"user\":\"tv\",\"owner\":false,\"privileges\":[\"stream:view\",\"stream:watch\"]}",
+                        "{\"user\":\"living-room-tv\",\"owner\":false,\"privileges\":[\"stream:view\",\"stream:watch\"]}",
                         JsonCompareMode.STRICT));
         // Where it stopped is remembered: that is part of watching.
         mvc.perform(change(put("/api/videos/" + v.getId() + "/position"), guest("living-room-tv"),

@@ -1,10 +1,11 @@
 # Stream
 
-stream.example.test: the videos kept on the VPS, played on any screen: a phone, a computer, or the TV.
+Your videos, kept on your server, played on any screen: a phone, a computer, or the TV. It runs at
+`stream.<your domain>`, behind the sign-in of [auth-core](https://github.com/osama-salman99/auth-core).
 
 ## How it works
 
-- **The folder is the truth.** Videos live in `/opt/stream/data/videos`. A file copied in there by hand shows up on
+- **The folder is the truth.** Videos live in `<data dir>/videos`. A file copied in there by hand shows up on
   the page within half a minute (once it has stopped growing), and one removed by hand disappears. The database only
   adds what a folder cannot hold: a title, the length and picture read from the file, and where it was left.
 - **Playing** sends the file as it is, in the parts the player asks for (`Range`), so jumping to the middle of a film
@@ -13,8 +14,8 @@ stream.example.test: the videos kept on the VPS, played on any screen: a phone, 
 - **Where a film was left** is saved while it plays, when it pauses and when the player closes. The first 15 seconds
   are not worth coming back to; inside the last 5% (two minutes at most) it counts as watched and starts from the
   beginning next time (`Library.left`).
-- **Adding** from the page sends a film in 16 MB slices (`UploadController`): Cloudflare, which every request passes,
-  refuses anything over 100 MB. A slice that breaks off carries on where it stopped. A film larger than the room left
+- **Adding** from the page sends a film in 16 MB slices (`UploadController`): a proxy in front, such as Cloudflare,
+  may refuse anything over 100 MB. A slice that breaks off carries on where it stopped. A film larger than the room left
   on the disk (`stream.keep-free` is always kept free, 2 GB) is refused before its first byte is kept.
 - **Length and picture** are read with `ffprobe` and `ffmpeg` (one still, a tenth of the way in), one file at a time
   in the background, at low priority. Without them a video still plays; its tile just has no picture or length.
@@ -28,7 +29,7 @@ stream.example.test: the videos kept on the VPS, played on any screen: a phone, 
 | `stream:watch` | have the place a film was left remembered | the owner, the TV's account |
 | `stream:edit` | add, rename, delete | the owner |
 
-The TV signs in as its own account, `tv`, whose role (`tv` in osmosis-auth) holds only the first two: it
+The TV signs in as its own account (`STREAM_TV_ACCOUNT`, default `tv`), whose role in the sign-in service holds only the first two: it
 watches, and can change nothing here or anywhere else. Every route declares its privilege, and
 `EndpointPrivilegesTest` holds the whole list.
 
@@ -45,7 +46,7 @@ tile moved with the remote's arrows, no editing. It is drawn for a 960-wide scre
 
 ## The TV app
 
-`GET /tv.apk` hands out the Android TV app's installer from `/opt/stream/data/app/stream-tv.apk`, with its version
+`GET /tv.apk` hands out the Android TV app's installer from `<data dir>/app/stream-tv.apk`, with its version
 beside it in `app.json`. It is public on purpose: a TV fetches it before anyone is signed in on it, and it holds
 nothing private (it is a window onto this site, which still asks for the sign-in). The page talks to the app through
 `window.StreamTV` (play with the TV's own player, install an update) and the app calls `window.streamTv` back (where
@@ -60,26 +61,26 @@ Left 10 back (hold to keep jumping), Up or Down brings the player's buttons, Bac
 place. Back on the library leaves the app.
 
 **Putting it on the TV, once.** On the TV install "Downloader" (by AFTVnews) from the Play Store, open it and type
-`stream.example.test/tv.apk`. The TV asks once to allow installs from Downloader. Open Stream; the account name
-`tv` is filled in, type its password. The TV asks for it again every 90 days. Later versions arrive by
+`stream.<your domain>/tv.apk`. The TV asks once to allow installs from Downloader. Open Stream; the account name
+is filled in, type its password. The TV asks for it again every 90 days. Later versions arrive by
 themselves: the library shows "Update the app" and the TV asks to confirm (the first time it also asks to allow
 installs from Stream).
 
 **Building, checking, publishing.**
 
 ```
-cd /home/coder/stream/tv && ANDROID_HOME=/home/coder/android-sdk JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 ./gradlew clean assembleDebug assembleRelease --parallel
+cd tv && ./gradlew clean assembleDebug assembleRelease --parallel -PstreamSite=example.org -PtvAccount=tv
 gh workflow run tv-check.yml        # tries it on an Android TV 12 emulator, remote keys only
 tv/publish.sh                       # after raising versionCode and versionName in tv/app/build.gradle
 ```
 
-The check (`tv/check/`) runs on GitHub's own machine, because the emulator needs a processor feature the VPS lacks.
-It opens the real sign-in page signed out, then works against a test copy of Stream it starts beside the emulator
+The check (`tv/check/`) runs on GitHub's own machine, because the emulator needs a processor feature (KVM). Set the
+repository variables `STREAM_SITE` and `TV_ACCOUNT` first. It opens the real sign-in page signed out, then works against a test copy of Stream it starts beside the emulator
 with made-up videos and a sign-in key of its own: the real site is never signed in to and no secret is involved.
 Its screenshots and its PASS and FAIL lines are kept with the run as `tv-check`.
 
-`publish.sh` builds the app here, signs it on the VPS and puts it under `/opt/stream/data/app`. The signing key
-exists on the VPS only (made on the first publish) and is not backed up. A TV only
+`publish.sh` builds the app here, signs it on the server and puts it under `<data dir>/app`; the top of the script
+says which settings it reads. The signing key exists on the server only (made on the first publish). A TV only
 takes an update signed with the key of the app it has, so if the key is lost: `tv/publish.sh --new-key`, then remove
 the app from the TV once and install it afresh. Nothing else is lost with it.
 
@@ -87,20 +88,27 @@ the app from the TV once and install it afresh. Nothing else is lost with it.
 
 | What | Where |
 |---|---|
-| Videos | `/opt/stream/data/videos` |
-| Their pictures | `/opt/stream/data/posters` |
-| Films still going up | `/opt/stream/data/parts` (swept after a day) |
-| The TV app's installer | `/opt/stream/data/app` |
+| Videos | `<data dir>/videos` |
+| Their pictures | `<data dir>/posters` |
+| Films still going up | `<data dir>/parts` (swept after a day) |
+| The TV app's installer | `<data dir>/app` |
 | Titles, lengths, places | PostgreSQL database `stream` |
-| The two copies | ports 8330/8331 (a) and 8335/8336 (b), `stream@a` / `stream@b` |
-
-The videos themselves are not backed up: they are copies of files kept elsewhere and far larger than the backup's
-room. The database is in the nightly PostgreSQL backup.
 
 ## Running it
 
-```
-cd /home/coder/stream && ./gradlew clean build --parallel
-```
+Java 25 and Spring Boot 4, with auth-core and version-core as submodules (`git clone --recurse-submodules`), and
+`ffprobe` and `ffmpeg` on the server. Build with `./gradlew clean build --parallel`; pushes to `master` build a release.
 
-Pushing to `master` builds a release on the VPS and the Deploy app installs it with no downtime.
+Settings, as environment variables:
+
+| Setting | What it is |
+|---|---|
+| `BASE_DOMAIN` | Your domain; the sign-in page is `auth.<domain>` |
+| `ADMIN_USERNAME` | The owner's login name |
+| `SSO_SIGNING_KEY` | The key the sign-in service signs its cookies with |
+| `STREAM_DB_URL` | PostgreSQL address (default `jdbc:postgresql://localhost:5432/stream`) |
+| `STREAM_DB_USER`, `STREAM_DB_PASSWORD` | Its login (user default `stream`) |
+| `STREAM_DATA_DIR` | Where videos, pictures and the TV installer live (default `./data`) |
+| `STREAM_TV_ACCOUNT` | The TV's account name (default `tv`) |
+
+The app listens on 127.0.0.1:8330 with its health check on 8331; put a web server with TLS in front.

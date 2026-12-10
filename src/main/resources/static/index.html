@@ -24,7 +24,10 @@
 })();
 </script>
 <!-- Opening from the home screen: the parts settle into place like iOS after unlocking; light mode fades up from dark. -->
-<script src="https://example.test/osmosis-start.js?2"></script>
+<!-- The shared scripts come from the site's main domain: this page's address without its first part
+     (app.example.org loads them from example.org). The page works without them. -->
+<script>window.osmosisRoot = 'https://' + location.hostname.replace(/^[^.]+\./, '');
+document.write('<script src="' + osmosisRoot + '/osmosis-start.js?2"><\/script>');</script>
 <script>
 /* In its first frame as a home-screen app, iOS reports no status bar (a top safe area of 0) and then
    moves the whole page down by it. The page keeps the height this phone reported last time and uses
@@ -155,9 +158,9 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toast-text"></span><button id="toast-undo" type="button" hidden>Undo</button></div>
 
 <div id="osmosis-ver">@OSMOSIS_VERSION@</div>
-<script src="https://example.test/osmosis-badge.js"></script>
-<script src="https://example.test/osmosis-fit.js" defer></script>
-<script src="https://example.test/osmosis-sheet.js" defer></script>
+<script>document.write('<script src="' + osmosisRoot + '/osmosis-badge.js"><\/script>');</script>
+<script>(function () { var s = document.createElement('script'); s.src = osmosisRoot + '/osmosis-fit.js'; s.defer = true; document.head.appendChild(s); })();</script>
+<script>(function () { var s = document.createElement('script'); s.src = osmosisRoot + '/osmosis-sheet.js'; s.defer = true; document.head.appendChild(s); })();</script>
 <script src="/app.js?v=@OSMOSIS_VERSION@" defer></script>
 </body>
 </html>

@@ -1,13 +1,14 @@
 // Draws the picture the TV's home screen shows for Stream (320x180 and twice that), and the app's own icon.
 // The glass home-screen icon on Stream's night colour with the name beside it, in the app's own font.
 import { createRequire } from 'module'; import fs from 'fs';
-const require = createRequire('/home/coder/'); const { chromium } = require('playwright-core');
-// Run from anywhere: node tv/banner.mjs (needs playwright-core and its Chromium, as on the workspace).
+const require = createRequire(process.env.NODE_ROOT || process.cwd() + '/'); const { chromium } = require('playwright-core');
+// Run from anywhere: node tv/banner.mjs. Needs playwright-core (found from NODE_ROOT, else the current folder) and a
+// Chromium (CHROMIUM, else playwright-core's own).
 const here = new URL('.', import.meta.url).pathname;
 const stat = here + '../src/main/resources/static/';
 const res = here + 'app/src/main/res/';
 const b64 = (f) => fs.readFileSync(stat + f).toString('base64');
-const b = await chromium.launch({ executablePath: '/home/coder/.cache/ms-playwright/chromium-1148/chrome-linux/chrome' });
+const b = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 
 const html = `<style>
 @font-face{font-family:Manrope;src:url(data:font/woff2;base64,${b64('fonts/manrope-v23-latin.woff2')}) format('woff2');font-weight:200 800}

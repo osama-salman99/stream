@@ -16,7 +16,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
- * A stand-in for osmosis-auth's loopback {@code GET /api/me} (copied from auth-core's test sources): it
+ * A stand-in for the sign-in service's loopback {@code GET /api/me} (copied from auth-core's test sources): it
  * reads the user out of the forwarded {@code osmosis_sso} cookie (without checking it; the library has
  * already done that) and answers what the test set up for that user. Unknown users get the real
  * service's 401.
@@ -63,7 +63,7 @@ final class FakeAuthServer implements AutoCloseable {
         return this;
     }
 
-    /** osmosis-auth no longer accepts {@code user}'s cookie (signed out everywhere, or removed). */
+    /** the sign-in service no longer accepts {@code user}'s cookie (signed out everywhere, or removed). */
     FakeAuthServer unauthorized(String user) {
         replies.put(user, new Reply(401, "{\"user\":null,\"role\":null,\"privileges\":[]}", 0));
         return this;

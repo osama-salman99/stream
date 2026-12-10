@@ -165,7 +165,7 @@ class LibraryTest {
         assertThat(after.isProbed()).isTrue();
     }
 
-    /** With ffmpeg at hand (it is on the VPS), a real video gets its length, size and a picture. */
+    /** With ffmpeg at hand (as on the server), a real video gets its length, size and a picture. */
     @Test
     void aRealVideoGetsItsLengthAndAPicture() throws Exception {
         Path made = Files.createTempFile("library-test", ".mp4");

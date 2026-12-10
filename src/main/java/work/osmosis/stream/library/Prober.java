@@ -109,7 +109,7 @@ public class Prober {
 
     /** Writes the frame at {@code at} seconds as a small JPEG. True when the picture is there afterwards. */
     public boolean poster(Path file, double at, Path out) {
-        // One thread and a small picture: this runs beside everything else on the VPS.
+        // One thread and a small picture: this runs beside everything else on the server.
         String done = run(120, ffmpeg, "-v", "error", "-threads", "1", "-ss", String.format(Locale.ROOT, "%.2f", at),
                 "-i", file.toString(), "-an", "-sn", "-frames:v", "1", "-vf", "scale=640:-2", "-q:v", "5", "-y",
                 out.toString());
@@ -149,7 +149,7 @@ public class Prober {
         }
         if (choom) {
             // Should memory run short while a large film is being read, it is the tool that goes, never the app
-            // (they share one memory allowance on the VPS).
+            // (they may share one memory allowance on the server).
             cmd.addAll(List.of("/usr/bin/choom", "-n", "1000", "--"));
         }
         cmd.addAll(List.of(command));

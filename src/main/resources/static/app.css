@@ -1,5 +1,5 @@
 /* ── Atmosphere ─────────────────────────────────────────────────────────────
-   The same room as example.test, the sign-in page and the other services: Manrope,
+   Manrope,
    a field of drifting light, and the page floating on it. The light is this service's
    own: the teal of a lit screen in a dark room. It follows the phone: night when the
    system is dark, a pale morning when it is light. */
@@ -10,7 +10,7 @@
     --soft: #93A6A3;
     --card: #162120;          /* what a poster stands on until it arrives */
     --menu-solid: #172322;    /* sheets and the toast */
-    --ember: #FF5A3C;         /* the launcher's down colour: something needs you */
+    --ember: #FF5A3C;         /* something needs you */
     --lift: 255, 255, 255;    /* lines and faint fills: white light on the night, ink on the morning */
     --shadow: rgba(0, 0, 0, .5);
     --field-opacity: .30;
@@ -137,7 +137,7 @@ html.ios-app .bar { padding-top: calc(clamp(14px, 4vw, 32px) + max(env(safe-area
 .tool:active { background: rgba(var(--lift), .1); color: var(--text); transition-duration: 60ms; }
 .tool:focus-visible, .round:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 
-/* Section names read like the launcher's tile labels: small capitals with a lit pip. */
+/* Section names: small capitals with a lit pip. */
 h2 {
     display: flex;
     align-items: center;
@@ -331,7 +331,7 @@ h2::before {
 .toast button { min-width: 64px; min-height: 44px; border: 0; background: none; font: inherit; font-weight: 800; color: var(--brand-ink); cursor: pointer; border-radius: 22px; }
 .toast button:active { opacity: .5; }
 
-/* ── Sheets (the fleet's sheet: osmosis-sheet.js moves it) ── */
+/* ── Sheets (the shared sheet: osmosis-sheet.js moves it) ── */
 /* Above the version tag's layer (2147483000), or the tag draws over them. */
 .scrim { position: fixed; inset: 0; z-index: 2147483100; background: rgba(4, 9, 9, .55); opacity: 0; transition: opacity .28s; }
 .scrim.on { opacity: 1; }

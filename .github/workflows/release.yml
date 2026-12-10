@@ -15,7 +15,9 @@ concurrency:
 
 jobs:
   build:
-    runs-on: [self-hosted, vps]
+    # GitHub's own runners unless the repo variable RUNS_ON names others, as a JSON list
+    # (a private repo out of free minutes can point it at its own runner).
+    runs-on: ${{ fromJSON(vars.RUNS_ON || '"ubuntu-latest"') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -34,8 +36,8 @@ jobs:
           last=$(printf '%s\n' "$refs" | sed -n 's#^refs/tags/v\([0-9][0-9]*\)-.*#\1#p' | sort -n | tail -1)
           echo "RELEASE_NUMBER=$(( ${last:-0} + 1 ))" >> "$GITHUB_ENV"
 
-      # The two libraries are fetched over https. While one is still private, a deploy key for it
-      # (secret AUTH_CORE_DEPLOY_KEY or VERSION_CORE_DEPLOY_KEY) fetches it over ssh instead.
+      # The libraries are fetched over https. While one is still private, a deploy key for it
+      # (secret <NAME>_DEPLOY_KEY, e.g. AUTH_CORE_DEPLOY_KEY) fetches it over ssh instead.
       - name: Fetch submodules
         env:
           AUTH_CORE_DEPLOY_KEY: ${{ secrets.AUTH_CORE_DEPLOY_KEY }}
@@ -81,8 +83,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # Publish the jar's SHA-256 as an "<asset>.sha256" companion so a deployer
-          # can check the file it installs.
+          # Publish the jar's SHA-256 as an "<asset>.sha256" companion so a deployer can check
+          # the file it installs.
           sha256sum "${{ steps.art.outputs.jar }}" | awk '{print $1}' > "${{ steps.art.outputs.jar }}.sha256"
           # The checksum goes out first and the jar after it, so a deployer listening for releases
           # can start while the jar uploads. The upload is retried on a blip.

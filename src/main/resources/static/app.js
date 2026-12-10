@@ -330,7 +330,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     var none = !videos.length, miss = !none && !shown.length;
     $('empty').hidden = !(none || miss);
     $('empty-title').textContent = miss ? 'No match' : 'No videos yet';
-    $('empty-line').textContent = miss ? '' : TV ? 'Add them at stream.example.test' : '';
+    $('empty-line').textContent = miss ? '' : TV ? 'Add them at ' + location.host : '';
     $('empty-add').hidden = !(none && data.canEdit && !TV);
 
     $('add').hidden = !data.canEdit || TV;
@@ -1054,7 +1054,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   // ── The phone as the TV's remote ──
   // While the TV app is on screen it keeps a line open to the server; the owner's page asks every few seconds
   // whether it is, and what it plays. A film can then be sent to the TV, paused, skipped through and stopped.
-  var tvNow = null;          // the server's answer: { online, version, playing: { id, position, duration, playing } }
+  var tvNow = null;          // the server's answer: { online, version, account, playing: { id, position, duration, playing } }
   var tvAt = 0;              // when that answer came (performance.now())
   var tvGuess = null;        // what a press just asked for, shown until the TV says it is done (or 4 s pass)
   var tvAsking = false, tvPoll = null, tvTick = null, tvStarted = false;
@@ -1358,7 +1358,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       }
       step(1, 'On the TV, open the Downloader app');
       step(2, 'Type this address', location.host + '/tv.apk');
-      step(3, 'Install, open Stream, sign in as', 'tv');
+      step(3, 'Install, open Stream, sign in as', (tvNow && tvNow.account) || 'tv');
       off.appendChild(steps);
       body.appendChild(on);
       body.appendChild(off);

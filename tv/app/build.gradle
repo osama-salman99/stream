@@ -2,6 +2,14 @@ plugins {
     id 'com.android.application'
 }
 
+// The site the app opens (stream.<site>, signing in at auth.<site>) and the account it fills in: from
+// -PstreamSite=example.org -PtvAccount=tv, or the same names in ~/.gradle/gradle.properties.
+def streamSite = (findProperty('streamSite') ?: '').toString().trim()
+def tvAccount = (findProperty('tvAccount') ?: 'tv').toString().trim()
+if (!streamSite) {
+    throw new GradleException('Say which site the TV app opens: -PstreamSite=example.org (Stream at stream.example.org).')
+}
+
 android {
     namespace = 'work.osmosis.stream.tv'
     compileSdk = 36
@@ -15,6 +23,9 @@ android {
         // versionCode is higher than the one running (publish.sh reads them from here).
         versionCode = 5
         versionName = '1.4'
+        buildConfigField 'String', 'STREAM_URL', "\"https://stream.${streamSite}\""
+        buildConfigField 'String', 'SIGN_IN_HOST', "\"auth.${streamSite}\""
+        buildConfigField 'String', 'ACCOUNT', "\"${tvAccount}\""
         // The emulator check builds a second copy numbered higher, to try the app updating itself.
         if (project.hasProperty('testVersionCode')) {
             versionCode = project.property('testVersionCode') as int
