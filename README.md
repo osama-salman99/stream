@@ -74,9 +74,11 @@ gh workflow run tv-check.yml        # tries it on an Android TV 12 emulator, rem
 tv/publish.sh                       # after raising versionCode and versionName in tv/app/build.gradle
 ```
 
-The check (`tv/check/`) runs on GitHub's own machine, because the emulator needs a processor feature (KVM). Set the
-repository variables `STREAM_SITE` and `TV_ACCOUNT` first. It opens the real sign-in page signed out, then works against a test copy of Stream it starts beside the emulator
-with made-up videos and a sign-in key of its own: the real site is never signed in to and no secret is involved.
+The check (`tv/check/`) runs on GitHub's own machine, because the emulator needs a processor feature (KVM). It builds
+the app for the made-up site example.test and checks that, signed out, it heads for that site's sign-in page. Then it
+works against a test copy of Stream it starts beside the emulator, with made-up videos and a sign-in key of its own: no
+real site is touched and no secret is involved. Run `tv/check/run.sh` by hand with `STREAM_SITE` set to check a real
+site's sign-in page too.
 Its screenshots and its PASS and FAIL lines are kept with the run as `tv-check`.
 
 `publish.sh` builds the app here, signs it on the server and puts it under `<data dir>/app`; the top of the script

@@ -1,8 +1,8 @@
 name: TV app check
 
-# Tries the TV app on an Android TV 12 emulator with the remote's keys only (tv/check/run.sh): the real sign-in
-# page, then a test copy of Stream made on this machine with made-up videos (tv/check/server.sh). It never
-# signs in to the real site and holds no secret. Started by hand; screenshots and results are kept as "tv-check".
+# Tries the TV app on an Android TV 12 emulator with the remote's keys only (tv/check/run.sh): the sign-in
+# page of the made-up site example.test, then a test copy of Stream made on this machine with made-up videos
+# (tv/check/server.sh). It never touches a real site and holds no secret. Started by hand; screenshots and results are kept as "tv-check".
 on:
   workflow_dispatch:
 
@@ -36,13 +36,12 @@ jobs:
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
 
       # The same test build twice, the second numbered one higher: the check updates the first to the second.
-      # The site whose sign-in page the app opens first, and the TV's account: repository variables
-      # STREAM_SITE and TV_ACCOUNT.
+      # Built for the made-up site example.test, so no real address is in the log or the kept files.
       - name: Build the test builds
         working-directory: tv
         env:
-          STREAM_SITE: ${{ vars.STREAM_SITE }}
-          TV_ACCOUNT: ${{ vars.TV_ACCOUNT || 'tv' }}
+          STREAM_SITE: example.test
+          TV_ACCOUNT: tv
         run: |
           ./gradlew assembleDebug --parallel -PstreamSite="$STREAM_SITE" -PtvAccount="$TV_ACCOUNT"
           cp app/build/outputs/apk/debug/app-debug.apk ../one.apk
@@ -64,7 +63,7 @@ jobs:
           ram-size: 2048M
           disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: STREAM_SITE="${{ vars.STREAM_SITE }}" TV_ACCOUNT="${{ vars.TV_ACCOUNT || 'tv' }}" bash tv/check/run.sh
+          script: STREAM_SITE=example.test TV_ACCOUNT=tv bash tv/check/run.sh
 
       - name: Keep the screenshots and results
         if: always()

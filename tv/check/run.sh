@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The TV app, tried on an Android TV 12 emulator the way its owner will use it: with the remote's keys only.
-# It installs a test build, opens the real sign-in page (signed out), then works against a test copy of Stream
+# It installs a test build, checks that signed out it heads for the sign-in page, then works against a test copy of Stream
 # (server.sh): moving through the library, playing, jumping, pausing, leaving and resuming a film, choosing a place
 # on the time bar with its picture of the film there, a film that ends,
 # an MKV file, updating itself to a newer build, losing the connection, and the screen staying awake through a
@@ -68,14 +68,20 @@ holds "it is a TV app (the home screen can start it)" "$(adb shell cmd package r
 key KEYCODE_HOME 4
 shot 00-tv-home
 
-say "Signed out, on the real site: the sign-in page"
+say "Signed out: the app heads for the sign-in page"
 mark; start
-seen "page: auth.$STREAM_SITE" 90; yes "signed out, the app lands on the sign-in page" $?
+seen "page: auth.$STREAM_SITE" 90; yes "signed out, the app goes to the sign-in page" $?
 sleep 5
 shot 01-sign-in
-same "the TV's account name is filled in" "$(js "document.getElementById('u').value")" "${TV_ACCOUNT:-tv}"
-same "the password field is ready for typing" "$(js "document.activeElement.id")" "p"
-same "the sign-in page is dark, like the app" "$(js "matchMedia('(prefers-color-scheme: dark)').matches")" "true"
+# The sign-in page itself is checked only on a run against a real site (STREAM_SITE set by hand). The workflow
+# builds for the made-up example.test, so nothing about a real site lands in its log or its kept files.
+if [ "$STREAM_SITE" = example.test ]; then
+  note "sign-in page" "not checked: made-up site"
+else
+  same "the TV's account name is filled in" "$(js "document.getElementById('u').value")" "${TV_ACCOUNT:-tv}"
+  same "the password field is ready for typing" "$(js "document.activeElement.id")" "p"
+  same "the sign-in page is dark, like the app" "$(js "matchMedia('(prefers-color-scheme: dark)').matches")" "true"
+fi
 note "keyboard on screen" "$(adb shell dumpsys input_method | grep -o 'mInputShown=[a-z]*' | head -1)"
 note "browser" "$(js "navigator.userAgent")"
 adb shell am force-stop "$PKG"
