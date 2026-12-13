@@ -76,7 +76,7 @@ tv/publish.sh                       # after raising versionCode and versionName 
 
 The check (`tv/check/`) runs on GitHub's own machine, because the emulator needs a processor feature (KVM). It builds
 the app for the made-up site example.test and checks that, signed out, it heads for that site's sign-in page. Then it
-works against a test copy of Stream it starts beside the emulator, with made-up videos and a sign-in key of its own: no
+works against a test copy of Stream it starts beside the emulator, with made-up videos and a stand-in sign-in service of its own: no
 real site is touched and no secret is involved. Run `tv/check/run.sh` by hand with `STREAM_SITE` set to check a real
 site's sign-in page too.
 Its screenshots and its PASS and FAIL lines are kept with the run as `tv-check`.
@@ -106,8 +106,7 @@ Settings, as environment variables:
 | Setting | What it is |
 |---|---|
 | `BASE_DOMAIN` | Your domain; the sign-in page is `auth.<domain>` |
-| `ADMIN_USERNAME` | The owner's login name |
-| `SSO_SIGNING_KEY` | The key the sign-in service signs its cookies with |
+| `OSMOSIS_AUTH_LOOKUP_URL` | Where the sign-in service says who a cookie belongs to (default `http://127.0.0.1:8209/api/me`); the app asks it about every cookie and holds no key |
 | `STREAM_DB_URL` | PostgreSQL address (default `jdbc:postgresql://localhost:5432/stream`) |
 | `STREAM_DB_USER`, `STREAM_DB_PASSWORD` | Its login (user default `stream`) |
 | `STREAM_DATA_DIR` | Where videos, pictures and the TV installer live (default `./data`) |

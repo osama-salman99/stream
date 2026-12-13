@@ -42,7 +42,6 @@ import work.osmosis.stream.library.Video;
  * public. Each test uses its own guest name, because the wall remembers the sign-in service's answer for 15 seconds.
  */
 @SpringBootTest(properties = {
-        "SSO_SIGNING_KEY=" + AccessTest.KEY,
         "spring.datasource.url=jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1",
         "management.server.port=0",
         "stream.data-dir=build/test-data-access",
@@ -52,7 +51,7 @@ import work.osmosis.stream.library.Video;
 class AccessTest {
 
     static final String KEY = "access-test-key";
-    static final FakeAuthServer AUTH = FakeAuthServer.start();
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
 
     @DynamicPropertySource
     static void lookup(DynamicPropertyRegistry registry) {
@@ -118,7 +117,7 @@ class AccessTest {
     }
 
     @Test
-    void theOwnerGetsEverythingWithoutAskingOsmosisAuth() throws Exception {
+    void theOwnerGetsEverythingOnceTheSignInServiceSaysSo() throws Exception {
         Video v = aVideo("Owner film.mp4");
         mvc.perform(page("/", owner())).andExpect(status().isOk());
         mvc.perform(page("/index.html", owner())).andExpect(status().isOk())
@@ -132,7 +131,22 @@ class AccessTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.position").value(40.0));
         mvc.perform(change(patch("/api/videos/" + v.getId()), owner(), "{\"title\":\"Mine\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.title").value("Mine"));
-        assertThat(AUTH.hits("owner")).isZero();
+        assertThat(AUTH.hits("owner")).isPositive();
+    }
+
+    /** The app holds no key: a cookie made up with the owner's name is the sign-in service's to refuse. */
+    @Test
+    void aMadeUpOwnerCookieIsSentToTheLogin() throws Exception {
+        Video v = aVideo("Not yours.mp4");
+        Cookie forged = new Cookie(SsoCookie.NAME, TestCookies.v1("not-the-key", "owner", TestCookies.inAnHour()));
+        for (String path : new String[] {"/", "/api/library", "/api/videos/" + v.getId() + "/file"}) {
+            mvc.perform(get(path).cookie(forged))
+                    .andExpect(status().is3xxRedirection())
+                    .andExpect(header().string("Location", startsWith("https://auth.example.test/?next=")));
+        }
+        mvc.perform(change(patch("/api/videos/" + v.getId()), forged, "{\"title\":\"Taken\"}"))
+                .andExpect(status().is3xxRedirection());
+        assertThat(library.find(v.getId()).orElseThrow().getTitle()).isNotEqualTo("Taken");
     }
 
     @Test

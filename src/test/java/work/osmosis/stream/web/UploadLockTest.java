@@ -18,7 +18,6 @@ import work.osmosis.stream.library.Library;
  * finishes must still wait for the second.
  */
 @SpringBootTest(properties = {
-        "SSO_SIGNING_KEY=upload-lock-test-signing-key-0123456789",
         "spring.datasource.url=jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1",
         "management.server.port=0",
         "stream.data-dir=build/test-data-upload-lock",

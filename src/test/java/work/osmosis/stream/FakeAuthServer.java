@@ -17,32 +17,53 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * A stand-in for the sign-in service's loopback {@code GET /api/me} (copied from auth-core's test sources): it
- * reads the user out of the forwarded {@code osmosis_sso} cookie (without checking it; the library has
- * already done that) and answers what the test set up for that user. Unknown users get the real
- * service's 401.
+ * reads the user out of the forwarded {@code osmosis_sso} cookie and answers what the test set up for that
+ * user. Unknown users get the real service's 401. Started with a key ({@link #start(String)}) it checks the
+ * signature the way the sign-in service does (v1 only on the owner's name "owner", v2 on anyone else), refuses a forged cookie with 401, and
+ * answers a real owner's cookie as the owner.
  */
 final class FakeAuthServer implements AutoCloseable {
 
     private record Reply(int status, String body, long delayMillis) {}
 
+    static final String OWNER = "owner";
+
     private final HttpServer server;
+    private final String key;
     private final Map<String, Reply> replies = new ConcurrentHashMap<>();
     private final Map<String, AtomicInteger> hits = new ConcurrentHashMap<>();
     final List<String> cookieHeaders = new CopyOnWriteArrayList<>();
 
-    private FakeAuthServer() throws IOException {
+    private FakeAuthServer(String key) throws IOException {
+        this.key = key;
         server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.createContext("/api/me", this::answer);
         server.start();
     }
 
+    /** Answers by the name in the cookie alone, signature unchecked. */
     static FakeAuthServer start() {
+        return start(null);
+    }
+
+    /** Checks each cookie's signature with {@code key} first, as the sign-in service does. */
+    static FakeAuthServer start(String key) {
         try {
-            return new FakeAuthServer();
+            return new FakeAuthServer(key);
         } catch (IOException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    /** {@code user} is the owner. */
+    FakeAuthServer owner(String user) {
+        replies.put(user, new Reply(200, ownerBody(user), 0));
+        return this;
+    }
+
+    private static String ownerBody(String user) {
+        return "{\"user\":\"" + user + "\",\"owner\":true,\"role\":\"osmosis\",\"privileges\":[\"*\"]}";
     }
 
     String url() {
@@ -63,7 +84,7 @@ final class FakeAuthServer implements AutoCloseable {
         return this;
     }
 
-    /** the sign-in service no longer accepts {@code user}'s cookie (signed out everywhere, or removed). */
+    /** The sign-in service no longer accepts {@code user}'s cookie (signed out everywhere, or removed). */
     FakeAuthServer unauthorized(String user) {
         replies.put(user, new Reply(401, "{\"user\":null,\"role\":null,\"privileges\":[]}", 0));
         return this;
@@ -97,6 +118,8 @@ final class FakeAuthServer implements AutoCloseable {
         String user = userIn(cookieHeader);
         hits.computeIfAbsent(String.valueOf(user), u -> new AtomicInteger()).incrementAndGet();
         Reply r = user == null ? null : replies.get(user);
+        if (key != null && !signedRight(cookieHeader)) r = null;
+        else if (r == null && key != null && OWNER.equals(user)) r = new Reply(200, ownerBody(user), 0);
         if (r == null) r = new Reply(401, "{\"user\":null,\"role\":null,\"privileges\":[]}", 0);
         if (r.delayMillis() > 0) {
             try {
@@ -115,6 +138,33 @@ final class FakeAuthServer implements AutoCloseable {
         } finally {
             ex.close();
         }
+    }
+
+    // The real check: re-mint the cookie from its name and expiry and compare (v1 for the owner, v2 for others).
+    private boolean signedRight(String cookieHeader) {
+        String value = valueIn(cookieHeader);
+        if (value == null) return false;
+        String user = userIn(cookieHeader);
+        if (user == null) return false;
+        try {
+            String raw = new String(Base64.getUrlDecoder().decode(value), StandardCharsets.UTF_8);
+            int sig = raw.lastIndexOf(':');
+            long exp = Long.parseLong(raw.substring(raw.lastIndexOf(':', sig - 1) + 1, sig));
+            if (exp <= java.time.Instant.now().getEpochSecond()) return false;
+            String expected = OWNER.equals(user) ? TestCookies.v1(key, user, exp) : TestCookies.v2(key, user, exp);
+            return expected.equals(value);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static String valueIn(String cookieHeader) {
+        if (cookieHeader == null) return null;
+        for (String part : cookieHeader.split(";")) {
+            String p = part.trim();
+            if (p.startsWith(SsoCookie.NAME + "=")) return p.substring(SsoCookie.NAME.length() + 1);
+        }
+        return null;
     }
 
     private static String userIn(String cookieHeader) {

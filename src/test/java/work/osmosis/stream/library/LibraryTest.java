@@ -18,7 +18,6 @@ import org.springframework.boot.test.context.SpringBootTest;
  * video's file goes only after Undo has run out, and what ffprobe reads from a real video is kept.
  */
 @SpringBootTest(properties = {
-        "SSO_SIGNING_KEY=library-test-signing-key-0123456789",
         "spring.datasource.url=jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1",
         "management.server.port=0",
         "stream.data-dir=build/test-data-library",

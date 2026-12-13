@@ -13,6 +13,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
@@ -20,17 +22,22 @@ import org.springframework.test.web.servlet.MockMvc;
  * so coming back to the app shows the page where it was left. Its stylesheets and script are kept by the phone only when asked
  * for with the release in the address; without it they keep no-store, as does the API.
  */
-@SpringBootTest(properties = {"SSO_SIGNING_KEY=" + PageCacheTest.KEY,
-        "spring.datasource.url=jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1",
+@SpringBootTest(properties = {"spring.datasource.url=jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1",
         "management.server.port=0",
-        "stream.data-dir=build/test-data-page-cache",
-        // The owner needs no lookup, so the login service is never reached.
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"
+        "stream.data-dir=build/test-data-page-cache"
 })
 @AutoConfigureMockMvc
 class PageCacheTest {
 
     static final String KEY = "cache-test-key";
+
+    /** The sign-in service, which answers this test's owner cookie as the owner. */
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
+
+    @DynamicPropertySource
+    static void lookup(DynamicPropertyRegistry registry) {
+        registry.add("osmosis.auth.lookup-url", AUTH::url);
+    }
 
     @Autowired private MockMvc mvc;
 

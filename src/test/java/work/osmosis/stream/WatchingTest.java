@@ -22,6 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import work.osmosis.stream.library.Library;
@@ -32,17 +34,23 @@ import work.osmosis.stream.library.Video;
  * upload carries on where it stopped, and the place a video was left is kept as a viewer would expect.
  */
 @SpringBootTest(properties = {
-        "SSO_SIGNING_KEY=" + WatchingTest.KEY,
         "spring.datasource.url=jdbc:h2:mem:${random.uuid};DB_CLOSE_DELAY=-1",
         "management.server.port=0",
         "stream.data-dir=build/test-data-watching",
-        "stream.scan-first-ms=3600000",
-        "osmosis.auth.lookup-url=http://127.0.0.1:9/api/me"
+        "stream.scan-first-ms=3600000"
 })
 @AutoConfigureMockMvc
 class WatchingTest {
 
     static final String KEY = "watching-test-signing-key-0123456789";
+
+    /** The sign-in service, which answers this test's owner cookie as the owner. */
+    static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
+
+    @DynamicPropertySource
+    static void lookup(DynamicPropertyRegistry registry) {
+        registry.add("osmosis.auth.lookup-url", AUTH::url);
+    }
 
     private static final Cookie OWNER = new Cookie(SsoCookie.NAME,
             SsoCookie.mint(KEY, "owner", System.currentTimeMillis() / 1000 + 3600));

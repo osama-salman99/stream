@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # A test copy of Stream for the TV app's emulator check: the released server with made-up videos, an in-memory
-# database and a sign-in key of its own, on this machine only. Nothing here touches the real site or its videos.
+# database and a stand-in sign-in service of its own (auth.py), on this machine only. Nothing here touches the real site or its videos.
 #
-# Usage: server.sh <folder>      (the folder gets srv.log, srv.pid, the sign-in "cookie" and the data folder)
+# Usage: server.sh <folder>      (the folder gets srv.log, srv.pid, auth.pid, the sign-in "cookie" and the data folder)
 # Takes from the environment: JAR (the Stream jar; fetched from the newest release when not given),
 # STATIC (the page's files; this checkout's by default), PORT (18330).
 set -euo pipefail
@@ -39,7 +39,8 @@ mk "Ten seconds.mp4" testsrc 10 "${x264[@]}"
 # Old enough for the folder scan to take them at once.
 touch -d '5 minutes ago' "$videos"/*
 
-# A sign-in for this copy only: its key is made here and dies with the copy.
+# A sign-in for this copy only: its key is made here and dies with the copy. Stream holds no key; it asks the
+# stand-in sign-in service, which answers this one cookie as the owner.
 key="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 KEY="$key" python3 -c '
 import base64, hashlib, hmac, os, time
@@ -48,14 +49,18 @@ print(base64.urlsafe_b64encode((f"{user}:{exp}:" + hmac.new(key, f"{user}:{exp}"
 ' > "$W/cookie"
 
 if [ -f "$W/srv.pid" ]; then kill "$(cat "$W/srv.pid")" 2>/dev/null || true; sleep 1; fi
-SSO_SIGNING_KEY="$key" nohup java -Xmx256m -cp "$JAR" -Dloader.path="$W/h2.jar" org.springframework.boot.loader.launch.PropertiesLauncher \
+if [ -f "$W/auth.pid" ]; then kill "$(cat "$W/auth.pid")" 2>/dev/null || true; sleep 1; fi
+AUTH_PORT=$((PORT + 2))
+nohup python3 "$here/auth.py" "$AUTH_PORT" "$W/cookie" > "$W/auth.log" 2>&1 &
+echo $! > "$W/auth.pid"
+nohup java -Xmx256m -cp "$JAR" -Dloader.path="$W/h2.jar" org.springframework.boot.loader.launch.PropertiesLauncher \
   --server.port="$PORT" --management.server.port=$((PORT + 1)) \
   --spring.datasource.url="jdbc:h2:mem:check;DB_CLOSE_DELAY=-1" --spring.datasource.username=sa --spring.datasource.password= \
   --spring.datasource.driver-class-name=org.h2.Driver \
   --stream.data-dir="$W/data" --stream.scan-first-ms=1500 --stream.scan-ms=5000 --stream.keep-free=1GB \
   --spring.web.resources.static-locations="file:$STATIC/" \
-  --osmosis.auth.domain=example.test --osmosis.auth.username=owner \
-  --osmosis.auth.lookup-url=http://127.0.0.1:9/api/me > "$W/srv.log" 2>&1 &
+  --osmosis.auth.domain=example.test \
+  --osmosis.auth.lookup-url="http://127.0.0.1:$AUTH_PORT/api/me" > "$W/srv.log" 2>&1 &
 echo $! > "$W/srv.pid"
 
 for _ in $(seq 1 90); do
