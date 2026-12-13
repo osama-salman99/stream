@@ -1,9 +1,19 @@
 # Stream
 
 Your videos, kept on your server, played on any screen: a phone, a computer, or the TV. It runs at
-`stream.<your domain>`, behind the sign-in of [auth-core](https://github.com/osama-salman99/auth-core).
+`stream.<your domain>`, behind the sign-in of [auth-core](https://github.com/<owner>/auth-core).
+
+## What it does
+
+- Shows your videos as posters, with half-watched films first, and plays any of them at once from where it was left.
+- Adds films from the page (large ones too, in slices that resume if the connection drops), renames and deletes them.
+- Picks up videos copied into its folder by hand, and reads each one's length and a picture from the file.
+- Comes with an Android TV app: the same library on the TV, steered with the remote, played with the TV's own player.
 
 ## How it works
+
+A Spring Boot app with a PostgreSQL database, behind the shared sign-in. The videos are plain files in a folder
+on the server; `ffprobe` and `ffmpeg` read their length and pictures.
 
 - **The folder is the truth.** Videos live in `<data dir>/videos`. A file copied in there by hand shows up on
   the page within half a minute (once it has stopped growing), and one removed by hand disappears. The database only
@@ -100,6 +110,11 @@ the app from the TV once and install it afresh. Nothing else is lost with it.
 
 Java 25 and Spring Boot 4, with auth-core and version-core as submodules (`git clone --recurse-submodules`), and
 `ffprobe` and `ffmpeg` on the server. Build with `./gradlew clean build --parallel`; pushes to `master` build a release.
+Start it with a PostgreSQL database `stream` ready:
+
+```bash
+BASE_DOMAIN=example.org STREAM_DB_PASSWORD=... java -jar build/libs/stream-1.0.0.jar
+```
 
 Settings, as environment variables:
 
@@ -111,5 +126,12 @@ Settings, as environment variables:
 | `STREAM_DB_USER`, `STREAM_DB_PASSWORD` | Its login (user default `stream`) |
 | `STREAM_DATA_DIR` | Where videos, pictures and the TV installer live (default `./data`) |
 | `STREAM_TV_ACCOUNT` | The TV's account name (default `tv`) |
+| `STREAM_KEEP_FREE` | Disk space an upload may never use up (default `2GB`) |
+| `STREAM_FFPROBE`, `STREAM_FFMPEG` | The programs that read length and pictures (default `ffprobe`, `ffmpeg` on the path) |
+| `OSMOSIS_AUTH_URL` | The sign-in page signed-out visitors are sent to (default `https://auth.<domain>/`) |
 
 The app listens on 127.0.0.1:8330 with its health check on 8331; put a web server with TLS in front.
+
+## Licence
+
+MIT, see LICENSE.
