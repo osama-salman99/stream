@@ -1,5 +1,6 @@
 package work.osmosis.stream.web;
 
+import eu.osmosis.auth.core.AccessRecheck;
 import eu.osmosis.auth.core.RequiresPrivilege;
 import jakarta.annotation.PreDestroy;
 import jakarta.servlet.http.HttpServletRequest;
@@ -22,6 +23,8 @@ import org.springframework.context.event.EventListener;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -37,7 +40,8 @@ import work.osmosis.stream.library.Library;
  * play, a pause, a skip or a stop ({@code /api/tv/command}), which goes down the TV's open line.
  *
  * <p>The TV's own account may only listen and say what it plays ({@code stream:watch}); sending the TV anything
- * needs {@code stream:edit}. Nothing here is kept on disk: a new release forgets it all and the TV, which reconnects
+ * needs {@code stream:edit}. An open line is asked about again every few seconds and ends once the sign-in that
+ * opened it is signed out or may no longer watch; the TV app reconnects by itself and then meets the login. Nothing here is kept on disk: a new release forgets it all and the TV, which reconnects
  * by itself, says again what it plays.
  */
 @RestController
@@ -62,8 +66,16 @@ public class TvRemote {
         return t;
     });
 
-    /** One TV app on screen: its open line, and the app's version. */
-    private record Tv(String key, SseEmitter line, int version, long since) {
+    /** Its own thread, so asking the sign-in service about a TV never holds up the beats. */
+    private final ScheduledExecutorService rechecker = Executors.newSingleThreadScheduledExecutor(r -> {
+        Thread t = new Thread(r, "tv-remote-recheck");
+        t.setDaemon(true);
+        return t;
+    });
+    private final AccessRecheck recheck;
+
+    /** One TV app on screen: its open line, the app's version, and the sign-in that opened the line. */
+    private record Tv(String key, SseEmitter line, int version, long since, Authentication who) {
     }
 
     /** What the TV said it plays, and when it said so. */
@@ -75,14 +87,18 @@ public class TvRemote {
     String account = "tv";
 
     @Autowired
-    public TvRemote(Library library) {
-        this(library, Clock.systemUTC());
+    public TvRemote(Library library, AccessRecheck recheck,
+                    @org.springframework.beans.factory.annotation.Value("${stream.tv.recheck-seconds:15}") long recheckSeconds) {
+        this(library, Clock.systemUTC(), recheck, recheckSeconds);
     }
 
-    TvRemote(Library library, Clock clock) {
+    TvRemote(Library library, Clock clock, AccessRecheck recheck, long recheckSeconds) {
         this.library = library;
         this.clock = clock;
+        this.recheck = recheck;
         timer.scheduleAtFixedRate(this::heartbeat, HEARTBEAT_SECONDS, HEARTBEAT_SECONDS, TimeUnit.SECONDS);
+        long every = Math.max(1, recheckSeconds);
+        rechecker.scheduleWithFixedDelay(this::recheck, every, every, TimeUnit.SECONDS);
     }
 
     // ── The TV ──
@@ -100,7 +116,8 @@ public class TvRemote {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bad TV key.");
         }
         SseEmitter line = new SseEmitter(LINE_MILLIS);
-        Tv tv = new Tv(key, line, Math.max(0, version), clock.millis());
+        Tv tv = new Tv(key, line, Math.max(0, version), clock.millis(),
+                SecurityContextHolder.getContext().getAuthentication());
         Tv before = tvs.put(key, tv);
         if (before != null) {
             before.line().complete();
@@ -252,6 +269,24 @@ public class TvRemote {
         }
     }
 
+    /**
+     * Ends every line whose sign-in has been signed out, or may no longer watch. A question that fails counts as
+     * no: the TV app reconnects by itself and is asked afresh.
+     */
+    void recheck() {
+        for (Tv tv : List.copyOf(tvs.values())) {
+            boolean still;
+            try {
+                still = tv.who() != null && recheck.stillHas(tv.who(), "stream:watch");
+            } catch (RuntimeException e) {
+                still = false;
+            }
+            if (!still) {
+                drop(tv);
+            }
+        }
+    }
+
     /** How many TVs are listening (for the tests). */
     int listening() {
         return tvs.size();
@@ -269,6 +304,7 @@ public class TvRemote {
     @PreDestroy
     void close() {
         timer.shutdownNow();
+        rechecker.shutdownNow();
         for (Tv tv : List.copyOf(tvs.values())) {
             drop(tv);
         }
