@@ -22,6 +22,9 @@ repositories {
 // The PostgreSQL driver's newest release (security fixes). Spring Boot 4.2.1 brings this same 42.7.15; the pin stays so the driver never goes back.
 ext['postgresql.version'] = '42.7.15'
 
+// Jackson's newest patch release (December 2026 security fixes). Spring Boot 4.2.1 still brings 3.1.9.
+ext['jackson-bom.version'] = '3.1.10'
+
 dependencies {
     // The single-sign-on wall: default-deny, so every page is behind the site's sign-in.
     implementation project(':auth-core')
