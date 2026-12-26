@@ -108,9 +108,65 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     });
   }
 
+  // ── Things that come, go and move on the page ──
+  // A card that appears above the library (a film on the TV, an upload, a message), a film added or deleted: whatever
+  // has to make room slides to its new place instead of jumping there, and what is new fades in. Not on the TV, not
+  // before the first library is drawn, and not for someone who asked for less motion.
+  var CALM = matchMedia('(prefers-reduced-motion: reduce)');
+  var QUICK = 180, PANEL = 320, IN = 'cubic-bezier(.2, .8, .2, 1)';
+  var gliding = false, moves = [];
+  function shows(e) { return !!e && e.getClientRects().length > 0; }
+  function spots() {
+    var at = new Map(), page = $('pages');
+    // Each part's place inside the one that holds it, so a part that moves does not move its contents twice.
+    function note(key, e, top, left) {
+      var b = e.getBoundingClientRect();
+      at.set(key, { e: e, x: b.left - left, y: b.top - top });
+      return b;
+    }
+    var p = note('pages', page, 0, 0);
+    ['ontv', 'up', 'hero-open', 'hero-side', 'search', 'continue', 'all'].forEach(function (id) {
+      var e = id === 'hero-side' ? document.querySelector('.hero-side') : $(id);
+      if (!shows(e)) { return; }
+      var b = note(id, e, p.top, p.left);
+      if (id !== 'continue' && id !== 'all') { return; }
+      e.querySelectorAll('.tile').forEach(function (t) {
+        if (t.getBoundingClientRect().top < innerHeight * 1.5) { note(t.dataset.key, t, b.top, b.left); }
+      });
+    });
+    return at;
+  }
+  function glide(change) {
+    if (gliding || TV || !data || CALM.matches || !document.body.animate || document.visibilityState !== 'visible') { change(); return; }
+    gliding = true;
+    try {
+      var was = spots();
+      change();
+      moves.forEach(function (m) { m.cancel(); });
+      moves = [];
+      spots().forEach(function (now, key) {
+        var old = was.get(key);
+        if (!old) { moves.push(now.e.animate({ opacity: [0, 1] }, { duration: QUICK, easing: 'ease-out' })); return; }
+        var x = old.x - now.x, y = old.y - now.y;
+        if (Math.abs(x) < 1 && Math.abs(y) < 1) { return; }
+        moves.push(now.e.animate({ transform: ['translate(' + x + 'px, ' + y + 'px)', 'none'] }, { duration: PANEL, easing: IN }));
+      });
+    } finally { gliding = false; }
+  }
+  // Sets a button's picture only when it is another one: drawn again every second, it would blink under a finger.
+  function icon(b, html) { if (b.drawnIcon !== html) { b.drawnIcon = html; b.innerHTML = html; } }
+
   function problem(text) {
     var box = $('problem');
+    if (box.hidden === !text && box.dataset.text === (text || '')) { return; }
+    glide(function () { showProblem(box, text); });
+  }
+  function showProblem(box, text) {
     box.hidden = !text;
+    box.dataset.text = text || '';
+    // With nothing loaded the message is all there is, so it stands in the middle of the page, not under the name.
+    var home = text && !data && !TV ? $('pages') : $('topbar');
+    if (box.parentNode !== home) { home.appendChild(box); }
     box.textContent = text || '';
     // A home-screen app has no reload button: the way back to the sign-in page is right here.
     if (text === SIGNED_OUT) {
@@ -206,7 +262,18 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   var TICK = svg('M5 12.5l4.5 4.5L19 7.5', 14, 2.8);
   var DOTS = '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="5.5" cy="12" r="1.8" fill="currentColor"/><circle cx="12" cy="12" r="1.8" fill="currentColor"/><circle cx="18.5" cy="12" r="1.8" fill="currentColor"/></svg>';
 
+  // One that has not changed keeps its element, and a changed one its picture, so drawing the library again never
+  // makes the pictures blink.
+  var drawn = {};
   function tile(v, place) {
+    var key = place + ':' + v.id, say = JSON.stringify(v) + data.canEdit, old = drawn[key];
+    if (old && old.say === say && !old.t.classList.contains('going')) { return old.t; }
+    var t = makeTile(v, place, old && old.poster === v.poster ? old.t.querySelector('.pic img') : null);
+    t.dataset.key = key;
+    drawn[key] = { say: say, poster: v.poster, t: t };
+    return t;
+  }
+  function makeTile(v, place, had) {
     var t = el('div', 'tile' + (v.finished ? ' done' : '') + (data.canEdit && !TV ? ' can' : ''));
     t.dataset.id = v.id;
     var b = el('button', 'play');
@@ -214,7 +281,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     b.dataset.key = place + ':' + v.id;
     b.setAttribute('aria-label', (started(v) ? 'Continue ' : 'Play ') + v.title);
     var pic = el('span', 'pic');
-    if (v.poster) {
+    if (had) {
+      pic.appendChild(had);
+    } else if (v.poster) {
       var img = el('img');
       img.alt = '';
       // On the TV every poster is fetched at once: a library drawn before the TV showed the page (it was still
@@ -302,8 +371,14 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     $('hero-tv').setAttribute('aria-label', 'Play ' + v.title + ' on the TV');
   }
 
+  var drewFor = null;
   function render() {
     if (!data) { return; }
+    // Typing in the search field shows its matches at once; everything else glides.
+    if (drewFor === query) { glide(draw); } else { draw(); }
+    drewFor = query;
+  }
+  function draw() {
     var kept = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
     var videos = data.videos;
     var q = query.trim().toLowerCase();
@@ -342,9 +417,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     }
 
     // Drawing again must not take the remote's (or the keyboard's) place away.
-    var back = kept && document.querySelector('[data-key="' + kept + '"]');
+    var back = kept && document.querySelector('.play[data-key="' + kept + '"]');
     // The film just watched may have left "Continue": the place stays on it, in the library.
-    if (!back && kept) { back = document.querySelector('[data-key="a:' + kept.split(':')[1] + '"]'); }
+    if (!back && kept) { back = document.querySelector('.play[data-key="a:' + kept.split(':')[1] + '"]'); }
     if (TV) { if (!player) { focusOn(back || firstStop(), true); } }
     else if (back) { back.focus({ preventScroll: true }); }
   }
@@ -593,7 +668,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     }
     function drawPlay() {
       var playing = !video.paused && !video.ended;
-      pp.innerHTML = playing ? I_PAUSE : I_PLAY;
+      icon(pp, playing ? I_PAUSE : I_PLAY);
       pp.setAttribute('aria-label', playing ? 'Pause' : 'Play');
       // A ring turns round the key while the film is on its way.
       pp.classList.toggle('wait', playing && video.readyState < 3 && !me.cant);
@@ -641,11 +716,15 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       if (before) { hideCtl(true); } else { showCtl(); }
     });
     tap.addEventListener('dblclick', function () { if (kind === 'mouse') { toggleFull(); } });
+    var hopTimer = 0;
     function hop(side) {
-      jump.className = 'pjump ' + (side < 0 ? 'l' : 'r');
-      jump.innerHTML = skipIcon(side < 0, side < 0 ? 10 : 30);
+      jump.classList.toggle('l', side < 0);
+      jump.classList.toggle('r', side > 0);
+      icon(jump, skipIcon(side < 0, side < 0 ? 10 : 30));
       void jump.offsetWidth;
       jump.classList.add('go');
+      clearTimeout(hopTimer);
+      hopTimer = setTimeout(function () { jump.classList.remove('go'); }, 420);
     }
     layer.addEventListener('pointermove', function (e) { if (e.pointerType === 'mouse') { showCtl(); } });
     if (full) {
@@ -770,7 +849,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         try { video.removeAttribute('src'); video.load(); } catch (e) {}
         layer.remove();
       }, 220);
-      if (TV) { focusOn(document.querySelector('[data-key="' + (me.from && me.from.dataset ? me.from.dataset.key : '') + '"]') || firstStop(), true); }
+      if (TV) { focusOn(document.querySelector('.play[data-key="' + (me.from && me.from.dataset ? me.from.dataset.key : '') + '"]') || firstStop(), true); }
       else if (me.from && me.from.isConnected && me.from.focus) { me.from.focus({ preventScroll: true }); }
       // The server's own word on where it stands, a moment later.
       setTimeout(load, 900);
@@ -903,8 +982,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
 
   // ── Sheets ──
   function openSheet(title, done, build) {
-    closeSheet(true);
-    var scrim = el('div', 'scrim');
+    // One sheet giving way to another: the page stays dimmed, and the old one slides off as the new one comes up.
+    var scrim = sheet ? sheet.scrim : null, dimmed = !!scrim;
+    if (dimmed) { closeSheet(false, 0, true); } else { scrim = el('div', 'scrim'); }
     var panel = el('div', 'sheet');
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-modal', 'true');
@@ -928,10 +1008,10 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     var me = sheet = { panel: panel, scrim: scrim, ok: ok, body: body, from: document.activeElement };
     build(body, me);
     cancel.addEventListener('click', function () { closeSheet(); });
-    scrim.addEventListener('click', function () { closeSheet(); });
+    if (!dimmed) { scrim.addEventListener('click', function () { closeSheet(); }); }
     if (done) { ok.addEventListener('click', function () { done(me); }); }
     panel.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeSheet(); } });
-    root.appendChild(scrim);
+    if (!dimmed) { root.appendChild(scrim); }
     root.appendChild(panel);
     requestAnimationFrame(function () { scrim.classList.add('on'); });
     if (window.osmosisSheet) {
@@ -941,16 +1021,16 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     panel.focus({ preventScroll: true });
     return me;
   }
-  function closeSheet(instant, ms) {
+  function closeSheet(instant, ms, keepDim) {
     var me = sheet;
     if (!me) { return; }
     sheet = null;
     var panel = me.panel, scrim = me.scrim;
     // A field still being typed in lets go, so the keyboard leaves with the sheet.
     if (panel.contains(document.activeElement) && document.activeElement.blur) { document.activeElement.blur(); }
-    var gone = function () { panel.remove(); scrim.remove(); };
+    var gone = function () { panel.remove(); if (!keepDim) { scrim.remove(); } };
     if (instant) { gone(); return; }
-    scrim.classList.remove('on');
+    if (!keepDim) { scrim.classList.remove('on'); }
     if (panel.osmosisSheet) { panel.classList.remove('on'); panel.osmosisSheet.close(typeof ms === 'number' ? ms : 0, gone); return; }
     panel.classList.remove('on');
     setTimeout(gone, 340);
@@ -1007,7 +1087,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         send.type = 'button';
         send.innerHTML = I_TV;
         send.appendChild(el('span', null, 'Play on TV'));
-        send.addEventListener('click', function () { closeSheet(true); tvPlay(v); openTv(); });
+        send.addEventListener('click', function () { tvPlay(v); openTv(); });
         body.appendChild(send);
       }
       var del = el('button', 'btn danger wide', 'Delete video');
@@ -1042,6 +1122,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   var toastTimer = null;
   function toast(text, undo) {
     clearTimeout(toastTimer);
+    $('toast').classList.remove('going');
     $('toast-text').textContent = text;
     var u = $('toast-undo');
     u.hidden = !undo;
@@ -1049,7 +1130,11 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     $('toast').hidden = false;
     toastTimer = setTimeout(hideToast, undo ? 10000 : 2500);
   }
-  function hideToast() { clearTimeout(toastTimer); $('toast').hidden = true; }
+  function hideToast() {
+    clearTimeout(toastTimer);
+    $('toast').classList.add('going');
+    toastTimer = setTimeout(function () { $('toast').hidden = true; $('toast').classList.remove('going'); }, QUICK);
+  }
 
   // ── The phone as the TV's remote ──
   // While the TV app is on screen it keeps a line open to the server; the owner's page asks every few seconds
@@ -1164,7 +1249,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     btn.classList.toggle('live', online);
     btn.setAttribute('aria-label', online ? 'TV, on' : 'TV');
     var strip = $('ontv');
-    strip.hidden = !v;
+    if (strip.hidden !== !v) { glide(function () { strip.hidden = !v; }); }
     if (v) {
       if (strip.dataset.id !== String(v.id)) {
         strip.dataset.id = v.id;
@@ -1175,7 +1260,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         $('ontv-open').setAttribute('aria-label', 'On the TV: ' + v.title + '. Open the remote');
       }
       var b = $('ontv-pp');
-      b.innerHTML = p.playing ? I_PAUSE : I_PLAY;
+      icon(b, p.playing ? I_PAUSE : I_PLAY);
       b.setAttribute('aria-label', p.playing ? 'Pause the TV' : 'Play on the TV');
     }
     if (sheet && sheet.remote) { sheet.draw(); }
@@ -1270,7 +1355,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       me.remote = true;
       // ── The TV app is open: the film on it, its keys, and the library to send it something else ──
       var on = el('div', 'remote');
-      var now = el('div', 'rnow');
+      var now = el('div', 'rnow part');
       var rpic = el('div', 'rpic');
       var rname = el('div', 'rname');
       var seek = timeBar();
@@ -1312,7 +1397,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       idle.appendChild(el('b', null, 'Pick a film'));
       on.appendChild(now);
       on.appendChild(idle);
-      on.appendChild(el('h2', null, 'Play on TV'));
+      var rest = el('div', 'part');
+      rest.appendChild(el('h2', null, 'Play on TV'));
+      on.appendChild(rest);
       var list = el('ul', 'rlist');
       // Half-watched films first, the one watched last on top; then the rest as the library shows them.
       var going = data.videos.filter(started).sort(function (a, b) { return (b.watchedAt || 0) - (a.watchedAt || 0); });
@@ -1331,7 +1418,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         li.appendChild(row);
         list.appendChild(li);
       });
-      on.appendChild(list);
+      rest.appendChild(list);
 
       // ── The TV app is not open ──
       var off = el('div', 'roff');
@@ -1339,7 +1426,9 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       closed.innerHTML = idle.innerHTML.replace('<b>Pick a film</b>', '');
       closed.appendChild(el('b', null, 'Open Stream on the TV'));
       off.appendChild(closed);
-      off.appendChild(el('h2', null, 'Install'));
+      var how = el('div', 'part');
+      how.appendChild(el('h2', null, 'Install'));
+      off.appendChild(how);
       var steps = el('ol', 'steps');
       function step(n, words, value) {
         var li = el('li');
@@ -1359,7 +1448,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
       step(1, 'On the TV, open the Downloader app');
       step(2, 'Type this address', location.host + '/tv.apk');
       step(3, 'Install, open Stream, sign in as', (tvNow && tvNow.account) || 'tv');
-      off.appendChild(steps);
+      how.appendChild(steps);
       body.appendChild(on);
       body.appendChild(off);
 
@@ -1393,8 +1482,11 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         on.hidden = !online;
         off.hidden = online;
         var p = tvPlaying(), v = p && videoOf(p.id);
+        var swap = me.drawn && now.hidden !== !v;
+        me.drawn = true;
         now.hidden = !v;
         idle.hidden = !!v;
+        if (swap && now.animate) { (v ? now : idle).animate({ opacity: [0, 1] }, { duration: QUICK, easing: 'ease-out' }); }
         if (v && shownId !== v.id) {
           shownId = v.id;
           rpic.replaceChildren();
@@ -1404,7 +1496,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         }
         if (!v) { shownId = null; }
         if (p) {
-          pp.innerHTML = p.playing ? I_PAUSE : I_PLAY;
+          icon(pp, p.playing ? I_PAUSE : I_PLAY);
           pp.setAttribute('aria-label', p.playing ? 'Pause' : 'Play');
           me.time(tvPos(), p.duration);
         }
@@ -1429,29 +1521,34 @@ document.addEventListener('touchstart', function () {}, { passive: true });
   }
   function showUpload(extra) {
     var s = queue[0];
-    $('up').hidden = !s;
+    if ($('up').hidden !== !s) { glide(function () { $('up').hidden = !s; }); }
     if (!s) { $('add-text').textContent = 'Add'; return; }
     var total = sentFiles + queue.length;
     var share = s.file.size ? Math.min(100, (s.held + (extra || 0)) / s.file.size * 100) : 100;
     $('up-name').textContent = s.file.name;
     $('up-count').textContent = total > 1 ? (sentFiles + 1) + ' of ' + total : Math.floor(share) + '%';
-    $('up-fill').style.width = share + '%';
+    $('up-fill').style.setProperty('--p', share.toFixed(1) + '%');
     $('up-bar').setAttribute('aria-valuenow', Math.floor(share));
     $('add-text').textContent = sending ? Math.floor(share) + '%' : 'Add';
   }
   function stuck(why) {
     sending = false;
     xhrNow = null;
-    $('up').classList.add('stuck');
-    $('up-say').textContent = why;
-    $('up-say').hidden = false;
-    $('up-retry').hidden = false;
+    glide(function () {
+      $('up').classList.add('stuck');
+      $('up-say').textContent = why;
+      $('up-say').hidden = false;
+      $('up-retry').hidden = false;
+    });
     showUpload();
   }
   function unstick() {
-    $('up').classList.remove('stuck');
-    $('up-say').hidden = true;
-    $('up-retry').hidden = true;
+    if (!$('up').classList.contains('stuck')) { return; }
+    glide(function () {
+      $('up').classList.remove('stuck');
+      $('up-say').hidden = true;
+      $('up-retry').hidden = true;
+    });
   }
   // A file that can never go up (not a video, no room): it leaves the queue, the rest carry on.
   function drop(why) {
