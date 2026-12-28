@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 
+import eu.osmosis.auth.core.LookupWithClock;
+import eu.osmosis.auth.core.PrivilegeLookup;
 import eu.osmosis.auth.core.SsoCookie;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.AfterAll;
@@ -11,8 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -26,7 +27,7 @@ import org.springframework.test.web.servlet.MvcResult;
         "management.server.port=0",
         "stream.data-dir=build/test-data-tv-line",
         "stream.scan-first-ms=3600000",
-        // Asked about again every second, so the test waits only for the wall's own 15 seconds.
+        // Asked about again every second; the wall's own 15 seconds are skipped by moving its clock on.
         "stream.tv.recheck-seconds=1"
 })
 @AutoConfigureMockMvc
@@ -35,9 +36,12 @@ class TvLineSignedOutTest {
     static final String KEY = "tv-line-test-key";
     static final FakeAuthServer AUTH = FakeAuthServer.start(KEY);
 
-    @DynamicPropertySource
-    static void lookup(DynamicPropertyRegistry registry) {
-        registry.add("osmosis.auth.lookup-url", AUTH::url);
+    static final LookupWithClock CLOCK = new LookupWithClock();
+    @TestBean(name = "osmosisPrivilegeLookup")
+    PrivilegeLookup lookup;
+
+    static PrivilegeLookup lookup() {
+        return CLOCK.lookup(AUTH.url());
     }
 
     @AfterAll
@@ -71,9 +75,10 @@ class TvLineSignedOutTest {
         assertThat(line.getResponse().getContentAsString()).contains("event:hello");
 
         AUTH.unauthorized("tv-out");
+        CLOCK.forgetAnswers();
 
         assertThat(ended(line, 25_000)).as("the line of the signed-out TV has ended within the recheck time").isTrue();
-        assertThat(ended(other, 10)).as("the line of a TV that is still signed in").isFalse();
+        assertThat(ended(other, 1_500)).as("the line of a TV that is still signed in").isFalse();
     }
 
     @Test
@@ -81,6 +86,7 @@ class TvLineSignedOutTest {
         // Only the TV app opens a line, but the owner's sign-in may: it is asked about like any other.
         MvcResult line = listen("ownerline001", new Cookie(SsoCookie.NAME, TestCookies.v1(KEY, "owner", TestCookies.inAnHour())));
         AUTH.unauthorized("owner");
+        CLOCK.forgetAnswers();
         try {
             assertThat(ended(line, 25_000)).as("the owner's line has ended once the sign-in is refused").isTrue();
         } finally {
