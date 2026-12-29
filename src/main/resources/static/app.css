@@ -3,6 +3,12 @@
    a field of drifting light, and the page floating on it. The light is this service's
    own: the teal of a lit screen in a dark room. It follows the phone: night when the
    system is dark, a pale morning when it is light. */
+/* What the phone keeps clear at its sides (the camera, held sideways). Upright that is nothing, but just after the
+   phone is turned back iOS still reports it, and the cards then stayed that much too narrow. So it only counts
+   sideways: use these two, never env(safe-area-inset-left) or -right directly. */
+:root { --safe-left: env(safe-area-inset-left); --safe-right: env(safe-area-inset-right); }
+@media (orientation: portrait) { :root { --safe-left: 0px; --safe-right: 0px; } }
+
 :root {
     color-scheme: light dark;
     /* Surfaces, each a visible step from the one under it: the page, a card on it, what floats above both (sheets,
@@ -99,7 +105,7 @@ button { -webkit-user-select: none; user-select: none; }
     position: relative;
     z-index: 1;
     margin: 0 auto;
-    padding: 0 calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+    padding: 0 calc(16px + var(--safe-right)) 0 calc(16px + var(--safe-left));
     /* The window itself never scrolls: the bar stays put and only the library under it moves. */
     height: 100vh;
     display: flex;
@@ -221,7 +227,7 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
     margin: -4px calc(50% - 50vw / var(--z)); padding: 4px calc(50vw / var(--z) - 50%); 
     /* Not a percentage: here that counts from the row's own width, the whole screen, and came to 0, so the first poster
        was pulled against the screen's edge. */
-    scroll-padding-left: calc(16px + env(safe-area-inset-left)); scroll-padding-right: calc(16px + env(safe-area-inset-right)); }
+    scroll-padding-left: calc(16px + var(--safe-left)); scroll-padding-right: calc(16px + var(--safe-right)); }
 .rail::-webkit-scrollbar { display: none; }
 .rail .tile { flex: 0 0 min(74%, 300px); scroll-snap-align: start; }
 /* One film half watched: it gets the row to itself. */
@@ -506,7 +512,7 @@ html.film-open body { background: #000; }
 .player .pkey.big.wait::after { opacity: 1; animation: pspin 900ms linear infinite; }
 @keyframes pspin { to { transform: rotate(360deg); } }
 .player .pfoot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: stretch;
-    padding: 0 calc(14px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); }
+    padding: 0 calc(14px + var(--safe-right)) calc(6px + env(safe-area-inset-bottom)) calc(14px + var(--safe-left)); }
 .player .rbar { width: 100%; }
 .player .rtimes { width: auto; padding: 0 2px; color: rgba(255, 255, 255, .86); font-weight: 600; text-shadow: 0 1px 2px rgba(0, 0, 0, .5); }
 .player .rpeek-pic { width: 176px; height: 99px; }
@@ -531,11 +537,11 @@ html.film-open body { background: #000; }
     .player .rpeek-pic { width: 240px; height: 135px; }
     .player .pkey { width: 64px; height: 64px; }
     .player .pkey.big { width: 88px; height: 88px; }
-    .player .pfoot { padding-left: calc(28px + env(safe-area-inset-left)); padding-right: calc(28px + env(safe-area-inset-right)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+    .player .pfoot { padding-left: calc(28px + var(--safe-left)); padding-right: calc(28px + var(--safe-right)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
 /* A phone on its side: the same, a little tighter, clear of the curved corners. */
 @media (max-height: 520px) and (orientation: landscape) {
-    .player .pfoot { padding-left: max(20px, env(safe-area-inset-left)); padding-right: max(20px, env(safe-area-inset-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+    .player .pfoot { padding-left: max(20px, var(--safe-left)); padding-right: max(20px, var(--safe-right)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
     .player .prow { min-height: 46px; margin-top: 0; }
 }
 /* This browser cannot play the file: said in its place, with where it does play; only the way out stays. */
@@ -601,7 +607,7 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
     .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (min-width: 720px) {
-    .wrap { padding: 0 calc(clamp(24px, 3vw, 48px) + env(safe-area-inset-right)) 0 calc(clamp(24px, 3vw, 48px) + env(safe-area-inset-left)); }
+    .wrap { padding: 0 calc(clamp(24px, 3vw, 48px) + var(--safe-right)) 0 calc(clamp(24px, 3vw, 48px) + var(--safe-left)); }
     .grid { grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 24px 18px; }
     /* What was left half watched sits in the same columns as the library under it, so the two line up. */
     .rail, .rail.one { display: grid; grid-template-columns: repeat(auto-fill, minmax(208px, 1fr)); gap: 24px 18px; overflow: visible; margin: 0; padding: 0; }
@@ -651,8 +657,8 @@ body, .wrap { height: calc(100vh / var(--z)); }
    there, what to watch next is small enough to leave the library in sight, and the player's keys are by the thumb. */
 @media (orientation: landscape) and (min-width: 560px) and (max-width: 1000px) and (max-height: 480px) {
     :root {
-        --edge-r: max(env(safe-area-inset-right), 10px); --edge-b: max(env(safe-area-inset-bottom), 10px);
-        --edge-l: calc(max(env(safe-area-inset-left), 12px) + 4px);
+        --edge-r: max(var(--safe-right), 10px); --edge-b: max(env(safe-area-inset-bottom), 10px);
+        --edge-l: calc(max(var(--safe-left), 12px) + 4px);
         --past-rail: calc(var(--edge-r) + 60px + 16px);   /* where the library ends */
     }
     .wrap { padding: 0 var(--past-rail) 0 var(--edge-l); }
@@ -696,7 +702,7 @@ body, .wrap { height: calc(100vh / var(--z)); }
     .player .pmid { left: auto; top: auto; right: var(--edge-r); bottom: calc(var(--edge-b) + 106px); transform: none; gap: 16px; }
     .player .pkey { width: 60px; height: 60px; }
     .player .pkey.big { width: 76px; height: 76px; }
-    .player .pfoot { padding: 0 var(--edge-r) var(--edge-b) max(env(safe-area-inset-left), 20px); }
+    .player .pfoot { padding: 0 var(--edge-r) var(--edge-b) max(var(--safe-left), 20px); }
     .player .prow { min-height: 48px; gap: 8px; }
     .player .pbtn { width: 48px; height: 48px; }
     .player .pbtn.close { order: 9; width: 48px; height: 48px; }
