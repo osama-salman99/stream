@@ -136,20 +136,49 @@ document.addEventListener('touchstart', function () {}, { passive: true });
     });
     return at;
   }
+  // Moves or fades a part by the numbers registered in the style sheet (which says why), so it is painted where it
+  // is and never lifted out of the page. In a frame: x, y (px), show (0 to 1); anything else is a plain style. The styles it needs are there only
+  // while something runs. An iPhone moves it by the real thing: it never blinks there, and stays smooth beside a busy page.
+  var SMOOTH = !!window.CSS && CSS.supports('-webkit-touch-callout', 'none');
+  function paint(e, frames, ms, easing) {
+    var uses = {};
+    var steps = frames.map(function (f) {
+      var out = {};
+      function real(style, value, byNumber) { uses[style] = byNumber; if (SMOOTH) { out[style] = value; } }
+      Object.keys(f).forEach(function (k) {
+        if (k === 'x' || k === 'y') { real('translate', (f.x || 0) + 'px ' + (f.y || 0) + 'px', 'var(--slide-x) var(--slide-y)'); if (!SMOOTH) { out['--slide-' + k] = f[k] + 'px'; } }
+        else if (k === 'show') { real('opacity', f[k], 'var(--show)'); if (!SMOOTH) { out['--show'] = f[k]; } }
+        else { out[k] = f[k]; }
+      });
+      return out;
+    });
+    if (!SMOOTH) { Object.keys(uses).forEach(function (k) { e.style[k] = uses[k]; }); }
+    var run = { uses: uses, move: e.animate(steps, { duration: ms, easing: easing }) };
+    (e.plays = e.plays || []).push(run);
+    run.end = function () {
+      if (e.plays.indexOf(run) < 0) { return; }
+      e.plays.splice(e.plays.indexOf(run), 1);
+      if (!SMOOTH) { Object.keys(uses).forEach(function (k) { if (!e.plays.some(function (p) { return p.uses[k]; })) { e.style[k] = ''; } }); }
+    };
+    run.move.quit = function () { run.end(); run.move.cancel(); };   // ends it here and now
+    run.move.addEventListener('cancel', run.end);
+    run.move.addEventListener('finish', run.end);
+    return run.move;
+  }
   function glide(change) {
     if (gliding || TV || !data || CALM.matches || !document.body.animate || document.visibilityState !== 'visible') { change(); return; }
     gliding = true;
     try {
       var was = spots();
       change();
-      moves.forEach(function (m) { m.cancel(); });
+      moves.forEach(function (m) { m.quit(); });
       moves = [];
       spots().forEach(function (now, key) {
         var old = was.get(key);
-        if (!old) { moves.push(now.e.animate({ opacity: [0, 1] }, { duration: QUICK, easing: 'ease-out' })); return; }
+        if (!old) { moves.push(paint(now.e, [{ show: 0 }, { show: 1 }], QUICK, 'ease-out')); return; }
         var x = old.x - now.x, y = old.y - now.y;
         if (Math.abs(x) < 1 && Math.abs(y) < 1) { return; }
-        moves.push(now.e.animate({ transform: ['translate(' + x + 'px, ' + y + 'px)', 'none'] }, { duration: PANEL, easing: IN }));
+        moves.push(paint(now.e, [{ x: x, y: y }, { x: 0, y: 0 }], PANEL, IN));
       });
     } finally { gliding = false; }
   }
@@ -1486,7 +1515,7 @@ document.addEventListener('touchstart', function () {}, { passive: true });
         me.drawn = true;
         now.hidden = !v;
         idle.hidden = !!v;
-        if (swap && now.animate) { (v ? now : idle).animate({ opacity: [0, 1] }, { duration: QUICK, easing: 'ease-out' }); }
+        if (swap && now.animate) { paint(v ? now : idle, [{ show: 0 }, { show: 1 }], QUICK, 'ease-out'); }
         if (v && shownId !== v.id) {
           shownId = v.id;
           rpic.replaceChildren();

@@ -3,6 +3,24 @@
    a field of drifting light, and the page floating on it. The light is this service's
    own: the teal of a lit screen in a dark room. It follows the phone: night when the
    system is dark, a pale morning when it is light. */
+
+/* What moves or fades does it by one of these numbers, never by transform or opacity itself. For as long as one of those runs,
+   the browser lifts the part out of the page onto a drawing of its own, with whatever lies over it on another, and puts it
+   all back at the end; on a tablet each new drawing is missing for a frame or more, and whole pictures vanished as something beside them moved.
+   A registered number only paints. (--press is a time here, so a pressed button's scale is --size.) On the
+   TV the marked tile still grows by the real thing. PageLayersTest checks. */
+@property --size { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --show { syntax: '<number>'; inherits: false; initial-value: 1; }
+@property --slide-x { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --slide-y { syntax: '<length>'; inherits: false; initial-value: 0px; }
+@property --far { syntax: '<percentage>'; inherits: false; initial-value: 0%; }
+
+/* The large ones keep a drawing of their own for good. The sheet not on an iPhone, which chops live text on a lasting one. */
+@supports not (-webkit-touch-callout: none) {
+    .sheet { will-change: transform; }
+    .toast { will-change: opacity; }
+}
+
 /* What the phone keeps clear at its sides (the camera, held sideways). Upright that is nothing, but just after the
    phone is turned back iOS still reports it, and the cards then stayed that much too narrow. So it only counts
    sideways: use these two, never env(safe-area-inset-left) or -right directly. */
@@ -186,14 +204,15 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
     touch-action: manipulation;
     text-decoration: none;
     display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-    transition: background-color var(--quick) ease, transform var(--quick) var(--in);
+    scale: var(--size);
+    transition: background-color var(--quick) ease, --size var(--quick) var(--in);
 }
-.btn:active { transform: scale(.98); transition-duration: var(--press); }
+.btn:active { --size: .98; transition-duration: var(--press); }
 .btn.primary { background: var(--brand); color: var(--on-brand); }
 /* Red that can be undone is only tinted. */
 .btn.danger { --key: color-mix(in srgb, var(--ember) 16%, transparent); --key-down: color-mix(in srgb, var(--ember) 26%, transparent); color: color-mix(in srgb, var(--ember) 60%, var(--text)); }
 .btn.small { min-height: 44px; padding: 6px 16px; font-size: 14px; flex: none; }
-.btn:disabled { opacity: .5; cursor: default; transform: none; }
+.btn:disabled { opacity: .5; cursor: default; --size: 1; }
 .btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .btn:not(.primary):active { background: var(--key-down); }
 .round { width: 44px; height: 44px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--soft); cursor: pointer; touch-action: manipulation; transition: background-color var(--quick) ease, color var(--quick) ease; }
@@ -212,14 +231,14 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
 .notice::before { content: ''; flex: none; width: 20px; height: 20px; background: currentColor;
     -webkit-mask: var(--warn) center / contain no-repeat; mask: var(--warn) center / contain no-repeat;
     --warn: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v5.5M12 16.4v.1'/%3E%3C/svg%3E"); }
-.notice:not([hidden]) { animation: stream-fade var(--quick) ease-out; }
+.notice:not([hidden]) { opacity: var(--show); animation: stream-fade var(--quick) ease-out; }
 /* Nothing has loaded yet, so the message is all there is: it stands in the middle of the page. */
 #pages:has(> .notice:not([hidden])) { display: flex; flex-direction: column; }
 #pages > .notice { margin: auto; max-width: 340px; }
 /* Signed out: the message carries its own way back in. */
 .notice:has(.signin) { padding: 8px 8px 8px 16px; }
 .notice .signin { margin-left: auto; flex: none; }
-@keyframes stream-fade { from { opacity: 0; } }
+@keyframes stream-fade { from { --show: 0; } }
 
 /* ── The library ── posters, two across on a phone. One tile: the picture, and the name under it. */
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 12px; }
@@ -241,10 +260,10 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
 .hero-img { display: block; position: relative; aspect-ratio: 16 / 9; border-radius: var(--r-l); overflow: hidden;
     background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--blank)), var(--blank) 70%);
     box-shadow: var(--rise);
-    transition: transform var(--quick) var(--in); }
+    scale: var(--size); transition: --size var(--quick) var(--in); }
 .hero-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .hero-img .mark { position: absolute; inset: 0; display: grid; place-items: center; color: color-mix(in srgb, var(--brand-ink) 70%, transparent); }
-.hero-pic:active .hero-img { transform: scale(.98); transition-duration: var(--press); }
+.hero-pic:active .hero-img { --size: .98; transition-duration: var(--press); }
 .hero-pic:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .hero-side { display: grid; gap: 10px; padding-top: 14px; }
 .hero-name { font-size: 20px; font-weight: 800; letter-spacing: -.022em; line-height: 1.2; overflow-wrap: anywhere;
@@ -260,8 +279,8 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
 .hero-tv { flex: none; }
 .hero-tv svg { color: var(--brand-ink); }
 
-.tile { position: relative; min-width: 0; transition: opacity var(--quick) var(--out), transform var(--quick) var(--out); }
-.tile.going { opacity: 0; transform: scale(.94); }
+.tile { position: relative; min-width: 0; opacity: var(--show); scale: var(--size); transition: --show var(--quick) var(--out), --size var(--quick) var(--out); }
+.tile.going { --show: 0; --size: .94; }
 .play { display: block; width: 100%; padding: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
     touch-action: manipulation; border-radius: var(--r-m); }
 .play:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
@@ -269,8 +288,8 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
     background: var(--card);
     background: linear-gradient(140deg, color-mix(in srgb, var(--brand) 26%, var(--blank)), var(--blank) 70%);
     box-shadow: var(--rise);
-    transition: transform var(--quick) var(--in); }
-.play:active .pic { transform: scale(.98); transition-duration: var(--press); }
+    scale: var(--size); transition: --size var(--quick) var(--in); }
+.play:active .pic { --size: .98; transition-duration: var(--press); }
 .pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 /* No picture (yet): a play mark, so the tile still reads as something to press. */
 .pic .mark { position: absolute; inset: 0; display: grid; place-items: center; color: color-mix(in srgb, var(--brand-ink) 70%, transparent); }
@@ -323,32 +342,32 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
 .up-line span { flex: none; color: var(--soft); font-variant-numeric: tabular-nums; }
 .up-bar { height: 6px; margin-top: 7px; border-radius: 3px; background: rgba(var(--lift), .18); overflow: hidden; }
 /* The full-length fill slides in from the left, as far as the film has come. */
-.up-bar i { display: block; height: 100%; transform: translateX(calc(var(--p, 0%) - 100%)); border-radius: 3px; background: var(--brand); transition: transform 500ms ease-out; }
+.up-bar i { display: block; height: 100%; --far: var(--p, 0%); transform: translateX(calc(var(--far) - 100%)); border-radius: 3px; background: var(--brand); transition: --far 500ms ease-out; }
 .up-say { margin-top: 5px; font-size: 14px; color: color-mix(in srgb, var(--ember) 45%, var(--text)); }
 
 /* ── Add ── the one lit button, in the bar beside the name: it never covers a poster. */
 .add { min-width: 44px; height: 44px; padding: 0 17px 0 13px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     border: 0; border-radius: var(--r-pill); background: var(--brand); color: var(--on-brand);
     font: 600 16px/1 'Manrope', system-ui, sans-serif; letter-spacing: -.012em; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation;
-    transition: transform var(--quick) var(--in); }
+    scale: var(--size); transition: --size var(--quick) var(--in); }
 /* The figure of a film going up never changes the button's width. */
 .add span { min-width: 2.4em; text-align: center; }
-.add:active { transform: scale(.96); transition-duration: var(--press); }
+.add:active { --size: .96; transition-duration: var(--press); }
 .add:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 
 /* ── A word after something was done, with the way back ── above an open sheet too. */
 .toast { position: fixed; z-index: 2147483150; left: 50%; bottom: calc(30px + env(safe-area-inset-bottom)); transform: translateX(-50%);
     display: flex; align-items: center; gap: 4px; min-height: 44px; max-width: calc(100% - 32px); padding: 0 6px 0 20px; border-radius: var(--r-l);
     font: 600 14px/1.3 'Manrope', system-ui, sans-serif; background: var(--toast); color: #E9F2F0;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 2px 6px -2px var(--shadow), 0 14px 32px -10px var(--shadow); animation: stream-fade var(--quick) ease-out; }
-.toast.going { opacity: 0; pointer-events: none; transition: opacity var(--quick) var(--out); }
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, .1), 0 2px 6px -2px var(--shadow), 0 14px 32px -10px var(--shadow); opacity: var(--show); animation: stream-fade var(--quick) ease-out; }
+.toast.going { --show: 0; pointer-events: none; transition: --show var(--quick) var(--out); }
 .toast span { padding-right: 10px; }
 .toast button { min-width: 64px; min-height: 44px; border: 0; background: none; font: inherit; font-weight: 600; color: var(--brand); cursor: pointer; border-radius: var(--r-pill); }
 .toast button:active { opacity: .5; }
 
 /* ── Sheets (the shared sheet: osmosis-sheet.js moves it) ── */
 /* Above the version tag's layer (2147483000), or the tag draws over them. */
-.scrim { position: fixed; inset: 0; z-index: 2147483100; background: rgba(4, 9, 9, .55); opacity: 0; transition: opacity var(--panel) ease; }
+.scrim { position: fixed; inset: 0; z-index: 2147483100; background: rgba(4, 9, 9, .55); opacity: 0; will-change: opacity; transition: opacity var(--panel) ease; }
 .scrim.on { opacity: 1; }
 .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2147483101; margin: 0 auto; width: min(100%, 640px); max-height: calc(94vh / var(--z, 1)); display: flex; flex-direction: column;
     /* It hangs on <html>, outside the body, so it brings the body's type with it. */
@@ -415,7 +434,7 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
 .ontv-line b { min-width: 0; font-weight: 600; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ontv-time { grid-column: 2; grid-row: 2; color: color-mix(in srgb, var(--text) 35%, var(--soft)); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ontv-bar { grid-column: 1; grid-row: 2; height: 4px; border-radius: 2px; background: rgba(var(--lift), .18); overflow: hidden; }
-.ontv-bar i { display: block; height: 100%; transform: translateX(calc(var(--p, 0%) - 100%)); background: var(--brand); border-radius: 2px; transition: transform 500ms linear; }
+.ontv-bar i { display: block; height: 100%; --far: var(--p, 0%); transform: translateX(calc(var(--far) - 100%)); background: var(--brand); border-radius: 2px; transition: --far 500ms linear; }
 .ontv-pp { color: var(--text); }
 
 /* ── The remote ── the film on the TV, its keys, and what else to send it. */
@@ -448,9 +467,9 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
 .rtimes { width: min(100%, 520px); display: flex; justify-content: space-between; margin-top: -10px; color: var(--soft); font-size: 14px; font-variant-numeric: tabular-nums; }
 .rkeys { display: flex; align-items: center; justify-content: center; gap: 26px; padding: 4px 0 2px; }
 .rkey { width: 56px; height: 56px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--key); color: var(--text);
-    cursor: pointer; touch-action: manipulation; transition: transform var(--quick) var(--in), background-color var(--quick) ease; }
+    cursor: pointer; touch-action: manipulation; scale: var(--size); transition: --size var(--quick) var(--in), background-color var(--quick) ease; }
 .rkey.big { width: 72px; height: 72px; background: var(--brand); color: var(--on-brand); }
-.rkey:active { transform: scale(.94); transition-duration: var(--press); }
+.rkey:active { --size: .94; transition-duration: var(--press); }
 .rkey:not(.big):active { background: var(--key-down); }
 .rkey:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px; }
 .rstop { flex: none; }
@@ -484,7 +503,7 @@ h2 { margin: 0; padding: 0 0 12px; font-size: 16px; font-weight: 600; line-heigh
    clock from the page's own background, so the light page showed there as a grey band over the film. */
 html.film-open { background: #000; overflow: hidden; }
 html.film-open body { background: #000; }
-.player { position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #000; color: #F2F7F6;
+.player { will-change: opacity; position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #000; color: #F2F7F6;
     font: 500 16px/1.4 'Manrope', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent;
     --lift: 255, 255, 255; --soft: #A9BAB7; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
     opacity: 0; transition: opacity var(--quick) var(--out); }
@@ -494,22 +513,22 @@ html.film-open body { background: #000; }
 .player video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; background: #000; outline: 0; }
 .player .ptap { position: absolute; inset: 0; touch-action: manipulation; }
 /* The controls fade together; hidden, they take no taps and no Tab. */
-.player .pveil, .player .pmid, .player .pfoot { opacity: 0; visibility: hidden; transition: opacity var(--quick) var(--out), visibility 0s linear var(--quick); }
-.player.ctl .pveil, .player.ctl .pmid, .player.ctl .pfoot { opacity: 1; visibility: visible; transition: opacity var(--quick) ease-out, visibility 0s; }
+.player .pveil, .player .pmid, .player .pfoot { --show: 0; opacity: var(--show); visibility: hidden; transition: --show var(--quick) var(--out), visibility 0s linear var(--quick); }
+.player.ctl .pveil, .player.ctl .pmid, .player.ctl .pfoot { --show: 1; visibility: visible; transition: --show var(--quick) ease-out, visibility 0s; }
 .player .pveil { position: absolute; inset: 0; pointer-events: none;
     background: linear-gradient(to top, rgba(0, 0, 0, .78) 0, rgba(0, 0, 0, .34) 190px, rgba(0, 0, 0, .18) 46%); }
 .player .pmid { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; align-items: center; gap: clamp(26px, 7vw, 64px); }
 .player .pkey { width: 58px; height: 58px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
     background: rgba(44, 52, 52, .72); color: #fff; cursor: pointer; touch-action: manipulation; position: relative;
-    box-shadow: var(--edge); transition: transform var(--quick) var(--in), background-color var(--quick) ease; }
+    box-shadow: var(--edge); scale: var(--size); transition: --size var(--quick) var(--in), background-color var(--quick) ease; }
 .player .pkey svg { filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .45)); }
 .player .pkey.big { width: 78px; height: 78px; }
 .player .pkey.big svg { width: 34px; height: 34px; }
-.player .pkey:active { transform: scale(.94); background: rgba(255, 255, 255, .24); transition-duration: var(--press); }
+.player .pkey:active { --size: .94; background: rgba(255, 255, 255, .24); transition-duration: var(--press); }
 /* The film is on its way: a ring of the app's colour turns round the play key. */
 .player .pkey.big::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 3px solid transparent; border-top-color: var(--brand);
-    opacity: 0; transition: opacity var(--quick) ease; }
-.player .pkey.big.wait::after { opacity: 1; animation: pspin 900ms linear infinite; }
+    --show: 0; opacity: var(--show); transition: --show var(--quick) ease; }
+.player .pkey.big.wait::after { --show: 1; animation: pspin 900ms linear infinite; }
 @keyframes pspin { to { transform: rotate(360deg); } }
 .player .pfoot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: stretch;
     padding: 0 calc(14px + var(--safe-right)) calc(6px + env(safe-area-inset-bottom)) calc(14px + var(--safe-left)); }
@@ -518,20 +537,20 @@ html.film-open body { background: #000; }
 .player .rpeek-pic { width: 176px; height: 99px; }
 .player .prow { display: flex; align-items: center; gap: 4px; min-height: 52px; margin-top: 2px; }
 .player .pbtn { width: 44px; height: 44px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: #fff;
-    cursor: pointer; touch-action: manipulation; transition: background-color var(--quick) ease, transform var(--quick) var(--in); }
+    cursor: pointer; touch-action: manipulation; scale: var(--size); transition: background-color var(--quick) ease, --size var(--quick) var(--in); }
 .player .pbtn.close { width: 46px; height: 46px; background: rgba(255, 255, 255, .14); }
-.player .pbtn:active { background: rgba(255, 255, 255, .24); transform: scale(.94); transition-duration: var(--press); }
+.player .pbtn:active { background: rgba(255, 255, 255, .24); --size: .94; transition-duration: var(--press); }
 .player .pkey:focus-visible, .player .pbtn:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .player .ptitle { flex: 1; min-width: 0; padding: 0 8px 0 10px; font-size: 16px; font-weight: 600; letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
 /* A double tap at a side: the jump shows there for a moment. */
 .player .pjump { position: absolute; top: 50%; width: 76px; height: 76px; margin-top: -38px; display: grid; place-items: center; border-radius: 50%;
-    background: rgba(0, 0, 0, .42); color: #fff; pointer-events: none; opacity: 0; transform: scale(.92);
-    transition: opacity var(--quick) var(--out), transform var(--quick) var(--out); }
+    background: rgba(0, 0, 0, .42); color: #fff; pointer-events: none; --show: 0; --size: .92; opacity: var(--show); scale: var(--size);
+    transition: --show var(--quick) var(--out), --size var(--quick) var(--out); }
 .player .pjump.l { left: 14%; }
 .player .pjump.r { right: 14%; }
 /* A third and fourth tap keep it lit; it never blinks between them. */
-.player .pjump.go { opacity: 1; transform: none; transition: opacity var(--press) ease-out, transform var(--quick) var(--in); }
+.player .pjump.go { --show: 1; --size: 1; transition: --show var(--press) ease-out, --size var(--quick) var(--in); }
 /* Tablets and computers: a bigger preview (the pictures' own size) and roomier keys. */
 @media (min-width: 720px) and (min-height: 600px) {
     .player .rpeek-pic { width: 240px; height: 135px; }
@@ -556,7 +575,7 @@ html.film-open body { background: #000; }
     .btn:not(:disabled):hover { background: var(--key-down); }
     .btn.primary:not(:disabled):hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
     .tool:hover, .round:hover, .more:hover { background: var(--key); color: var(--text); }
-    .play:hover .pic { transform: scale(1.015); }
+    .play:hover .pic { --size: 1.015; }
     .add:hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
     .sheet .tb:not(:disabled):hover { opacity: .75; }
     .toast button:hover { opacity: .75; }
@@ -568,7 +587,7 @@ html.film-open body { background: #000; }
     .rkey:not(.big):hover { background: var(--key-down); }
     .rrow:not(.on):hover { background: var(--key); }
     .rkey.big:hover { background: color-mix(in srgb, var(--brand) 88%, #ffffff); }
-    .hero-pic:hover .hero-img { transform: scale(1.012); }
+    .hero-pic:hover .hero-img { --size: 1.012; }
 }
 
 /* The bar and the badge stay put while the library changes. */
@@ -590,10 +609,10 @@ i.g::after { content: ""; position: absolute; top: 0; bottom: 0; left: -200%; wi
 @media (prefers-reduced-motion: reduce) {
     .field, i.g::after { animation: none; }
     .tile, .pic, .btn, .add, .up-bar i, .ontv-bar i, .rkey, .rrow, .hero-img, .player .pkey, .player .pbtn { transition: none; }
-    .rkey:active, .player .pkey:active, .player .pbtn:active { transform: none; }
+    .rkey:active, .player .pkey:active, .player .pbtn:active { --size: 1; }
     .player .pkey.big.wait::after { animation-duration: 2.4s; }
-    .player .pjump { transform: none; }
-    .play:active .pic, .hero-pic:active .hero-img, .btn:active, .add:active, .tile.going { transform: none; }
+    .player .pjump { --size: 1; }
+    .play:active .pic, .hero-pic:active .hero-img, .btn:active, .add:active, .tile.going { --size: 1; }
 }
 
 /* On a phone, what was left half watched is a row of its own: one line of name is enough there. */
